@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PDF 割り付け・結合・分割・トリミング（オフライン）</title>
+<title>PDF 割り付け・結合・分割・トリミング・画像（オフライン）</title>
 <style>
   :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --ok:#1f8a4c; --err:#c0392b; --sheet:#fff; }
   @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --ok:#4cc27e; --err:#ff7b6b; --sheet:#f4f4f2; } }
@@ -50,7 +50,24 @@
   #mergeStatus, #splitStatus, #cutStatus { font-size:13px; color:var(--sub); }
   #mergeStatus.err, #splitStatus.err, #cutStatus.err { color:var(--err); }
   #cutStatus.ok, #trimStatus.ok { color:var(--ok); }
-  #trimStatus, #clipStatus, #batchStatus, #pickStatus { font-size:13px; color:var(--sub); }
+  #trimStatus, #clipStatus, #batchStatus, #pickStatus, #imgStatus { font-size:13px; color:var(--sub); }
+  #imgStatus.err { color:var(--err); } #imgStatus.ok { color:var(--ok); }
+  #imgRange.bad { border-color:var(--err); }
+  #imgOut .btn { margin:8px 0 0; }
+  #exStatus { font-size:13px; color:var(--sub); } #exStatus.err { color:var(--err); } #exStatus.ok { color:var(--ok); }
+  #kindExtract .cliphead b { font-size:14px; }
+  #exList { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin:10px 0 4px; max-height:600px; overflow:auto; padding:2px; }
+  #exList:empty { display:none; }
+  .excell { display:flex; flex-direction:column; gap:6px; background:var(--bg); border:2px solid transparent; border-radius:10px; padding:8px; cursor:pointer; position:relative; font-size:12.5px; }
+  .excell.on { border-color:var(--accent); }
+  .excell.na { opacity:.5; cursor:default; }
+  .excell input { position:absolute; top:8px; left:8px; width:18px; height:18px; }
+  .excell .th { height:110px; display:flex; align-items:center; justify-content:center; background:repeating-conic-gradient(#e6e6e6 0 25%, #fff 0 50%) 50%/14px 14px; border-radius:6px; overflow:hidden; color:var(--sub); }
+  .excell .th:empty::after { content:'プレビューなし'; font-size:11px; }
+  .excell .th img { max-width:100%; max-height:110px; }
+  .excell .meta b { display:block; font-size:13px; }
+  .excell .meta span { color:var(--sub); }
+  #imgOut .outs .btn { margin:0; padding:5px 12px; font-size:13px; }
   #pickStatus.err { color:var(--err); } #pickStatus.ok { color:var(--ok); }
   #kindPick .ic.wide, #m-merge .ic.wide { width:auto; padding:0 10px; font-size:12.5px; }
   #mergeGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:10px; margin:10px 0 4px; max-height:600px; overflow:auto; padding:4px; }
@@ -129,11 +146,11 @@
     <b>iPhone / iPad：</b>「ファイル」アプリのプレビューでは動きません．パソコンでの利用をおすすめします．
   </div>
   <div id="pnHold" hidden></div>
-  <h1>PDF 割り付け・結合・分割・トリミング</h1>
-  <p class="ver">バージョン 2026-11-27 18:00</p>
-  <p class="lead">ブラウザ内だけで処理し，ファイルは外部に送信されません．ページは画像化しないので，文字や図形は劣化しません．</p>
+  <h1>PDF 割り付け・結合・分割・トリミング・画像</h1>
+  <p class="ver">バージョン 2026-11-29 03:40</p>
+  <p class="lead">ブラウザ内だけで処理し，ファイルは外部に送信されません．「画像」以外の機能はページを画像化しないので，文字や図形は劣化しません．</p>
 
-  <div class="tabs" id="tabs"><button data-m="nup" class="on">割り付け</button><button data-m="merge">結合</button><button data-m="split">分割</button><button data-m="trim">トリミング</button></div>
+  <div class="tabs" id="tabs"><button data-m="nup" class="on">割り付け</button><button data-m="merge">結合</button><button data-m="split">分割</button><button data-m="trim">トリミング</button><button data-m="img">画像</button></div>
 
   <div id="drop" tabindex="0">
     <strong>PDF ファイルをここにドロップ</strong>
@@ -228,6 +245,53 @@
       <div class="actions">
         <button class="btn" id="mergeBtn" disabled>結合して作成</button>
         <span id="mergeStatus"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="m-img" hidden>
+    <div class="pv">
+      <div class="opts" style="margin-bottom:12px">
+        <label><input type="radio" name="imgKind" value="page" checked> ページを画像に変換</label>
+        <label><input type="radio" name="imgKind" value="extract"> 埋め込み画像を抜き出す</label>
+        <label>ページ <input id="imgRange" type="text" placeholder="空欄で全ページ（例: 1-3, 5）" style="width:15em"></label>
+      </div>
+      <div id="kindPage">
+      <div class="opts">
+        <label>解像度
+          <select id="imgDpi"><option value="72">72 dpi（画面・軽量）</option><option value="96">96 dpi</option><option value="150" selected>150 dpi（標準）</option><option value="200">200 dpi</option><option value="300">300 dpi（印刷向け）</option><option value="600">600 dpi</option></select>
+        </label>
+        <label>形式
+          <select id="imgFmt"><option value="png" selected>PNG</option><option value="jpg">JPEG（ファイルが小さい）</option></select>
+        </label>
+        <label><input id="imgAnnots" type="checkbox" checked> 注釈・フォーム入力を含める</label>
+      </div>
+      <p id="imgSum" class="note" style="margin-top:10px"></p>
+      <div class="actions">
+        <button class="btn" id="imgBtn" disabled>画像に変換</button>
+        <span id="imgStatus"></span>
+      </div>
+      <div id="imgOut"></div>
+      </div>
+      <div id="kindExtract" hidden>
+        <div class="opts">
+          <label>形式
+            <select id="exMode"><option value="orig" selected>元の形式のまま（JPEG は劣化なし，その他は PNG）</option><option value="png">すべて PNG</option></select>
+          </label>
+          <label><input id="exSmall" type="checkbox" checked> 小さい画像（32 ピクセル未満）を除く</label>
+        </div>
+        <div class="actions">
+          <button class="btn" id="exScan">画像を探す</button>
+          <span id="exStatus"></span>
+        </div>
+        <div class="cliphead" id="exTools" hidden style="margin-top:12px">
+          <b id="exCount"></b><span style="flex:1"></span>
+          <button class="ic wide" id="exAll">すべて選択</button>
+          <button class="ic wide" id="exNone">選択解除</button>
+        </div>
+        <div id="exList"></div>
+        <div class="actions"><button class="btn" id="exSave" disabled>選んだ画像を保存</button></div>
+        <div id="exOut" class="outrow"></div>
       </div>
     </div>
   </section>
@@ -376,6 +440,8 @@
       <li>「範囲外の情報を削除する」をオンにすると，範囲の外にある文字（検索用の透明な文字も含む）・図形・画像・注釈をデータから取り除き，範囲にかかる画像は見えている部分だけに切り抜きます．範囲の境界にかかる文字や図形は残ります．文書情報（作成者など）やメタデータも引き継ぎません．JPEG 2000・CCITT・JBIG2 形式の画像は切り抜けないため，範囲にかかっている場合はそのまま残ります（注意を表示します）．</li>
       <li>結合で用紙サイズを選ぶと，サイズの違うページを縦横比を保ったまま用紙いっぱいに拡大・縮小して中央に置きます（ベクターのまま）．すでに同じサイズのページはそのままコピーします．サイズを合わせたページでは，リンクは引き継がれません（注釈やフォームの見た目は残ります）．</li>
       <li>ページ番号（文字列）は結合・分割・割り付けで使えます（設定は共通）．割り付けでは用紙 1 枚ごとに付け，分割では「元の PDF のページ番号を使う」も選べます．各ページの見た目の向きに合わせて下（または上）に付けます．プレビューでは赤字で表示します（実際は濃い灰色）．書式「文字列を指定」では日本語も使えます．この文字はフォントを埋め込まず，PDF を開くソフトの日本語ゴシック体で表示されます．</li>
+      <li>「埋め込み画像を抜き出す」は PDF の中の画像をそのまま取り出します．JPEG と JPEG 2000 は再圧縮せずに元のデータのまま，白黒のスキャン画像（CCITT）は TIFF として劣化なしで保存します．JBIG2 形式は書き出せません．「元の形式のまま」で透明部分を持つ JPEG を保存すると透明部分は失われるので，必要なら「すべて PNG」を選びます．</li>
+      <li>「画像」はページを PNG / JPEG に変換します．このツールの描画機能で描くため，複雑な PDF では細部が元と異なることがあります．スキャンでよく使われる CCITT・JBIG2 形式の画像は灰色になります．</li>
       <li>結合・分割・トリミングでは，複数の PDF を追加するとリストの順につなげたものとして扱います．</li>
       <li>プレビューのページ表示は確認用の簡易描画です．一部の画像形式（スキャンでよく使われる CCITT・JBIG2）は灰色で表示されます．作成される PDF には影響しません．</li>
     </ul>
@@ -3546,6 +3612,74 @@ function addPageNumbers(out, refs, geo, opt, placeFn = pageNumberPlace) {
     d.set('Contents', c instanceof R ? [open, c, tail] : Array.isArray(c) ? [open, ...c, tail] : [open, tail]);
   });
 }
+/* =====================================================================
+   Extracting embedded images
+   ===================================================================== */
+async function findImages(doc, res, cb, depth = 0, seenForms = new Set()) {
+  if (!(res instanceof Map) || depth > 8) return;
+  const xo = await doc.resolve(res.get('XObject'));
+  if (!(xo instanceof Map)) return;
+  for (const [, v] of xo) {
+    const st = await doc.resolve(v);
+    if (!(st instanceof St)) continue;
+    const sub = nm(await doc.resolve(st.dict.get('Subtype')));
+    if (sub === 'Image') cb(v instanceof R ? 'r' + v.n : st, st, res);
+    else if (sub === 'Form' && !seenForms.has(st)) {
+      seenForms.add(st);
+      const fr = await doc.resolve(st.dict.get('Resources'));
+      await findImages(doc, fr instanceof Map ? fr : res, cb, depth + 1, seenForms);
+    }
+  }
+}
+async function imageInfo(doc, st) {
+  const d = st.dict, g = async (a, b) => doc.resolve(d.has(a) ? d.get(a) : d.get(b));
+  const f = await g('Filter', 'F');
+  const fl = (f == null ? [] : Array.isArray(f) ? f : [f]).map(x => nm(x));
+  const last = fl[fl.length - 1];
+  const kind = /^DCT/.test(last || '') ? 'jpg' : /^JPX/.test(last || '') ? 'jp2' : /^(CCITT|CCF)/.test(last || '') ? 'tif' : last === 'JBIG2Decode' ? 'jbig2' : 'png';
+  return { w: (await g('Width', 'W')) | 0, h: (await g('Height', 'H')) | 0, kind, mask: !!(await g('ImageMask', 'IM')), smask: d.has('SMask') };
+}
+// CCITT fax data → a TIFF file (no re-encoding)
+async function ccittToTiff(doc, st) {
+  const { data } = await streamPrefixDecode(st, doc, ['CCITTFaxDecode', 'CCF']);
+  const d = st.dict;
+  let p = await doc.resolve(d.get('DecodeParms') ?? d.get('DP'));
+  if (Array.isArray(p)) p = await doc.resolve(p[p.length - 1]);
+  const gp = async (k, def) => p instanceof Map && p.has(k) ? doc.resolve(p.get(k)) : def;
+  const K = await gp('K', 0), cols = await gp('Columns', 1728), black1 = await gp('BlackIs1', false), align = await gp('EncodedByteAlign', false);
+  const h = (await doc.resolve(d.get('Height') ?? d.get('H'))) | 0 || await gp('Rows', 0);
+  const dec = await doc.resolve(d.get('Decode') ?? d.get('D'));
+  const inv = Array.isArray(dec) && dec[0] === 1;
+  const comp = K < 0 ? 4 : 3;
+  const tags = [[256, 4, cols], [257, 4, h], [258, 3, 1], [259, 3, comp], [262, 3, (!!black1 !== inv) ? 0 : 1] /* BlackIs1=false → 0 bits are black → BlackIsZero */, [266, 3, 1], [273, 4, 0], [277, 3, 1], [278, 4, h], [279, 4, data.length]];
+  if (comp === 3) tags.push([292, 4, (K > 0 ? 1 : 0) | (align ? 4 : 0)]); else tags.push([293, 4, 0]);
+  tags.sort((a, b) => a[0] - b[0]);
+  const ifdOff = 8, ifdLen = 2 + tags.length * 12 + 4, dataOff = ifdOff + ifdLen;
+  const buf = new Uint8Array(dataOff + data.length), dv = new DataView(buf.buffer);
+  buf.set([0x49, 0x49, 42, 0]); dv.setUint32(4, ifdOff, true); dv.setUint16(ifdOff, tags.length, true);
+  tags.forEach(([tag, type, val], i) => {
+    const o = ifdOff + 2 + i * 12;
+    dv.setUint16(o, tag, true); dv.setUint16(o + 2, type, true); dv.setUint32(o + 4, 1, true);
+    if (tag === 273) val = dataOff;
+    if (type === 3) dv.setUint16(o + 8, val, true); else dv.setUint32(o + 8, val, true);
+  });
+  buf.set(data, dataOff);
+  return new Blob([buf], { type: 'image/tiff' });
+}
+const canvasBlob = (cv, type) => cv.convertToBlob ? cv.convertToBlob({ type }) : new Promise(r => cv.toBlob(r, type));
+// mode 'orig': JPEG / JPEG 2000 / CCITT as stored, others as PNG; mode 'png': everything decodable as PNG
+async function exportImage(doc, st, res, mode) {
+  const info = await imageInfo(doc, st);
+  if (info.kind === 'jbig2') return null;
+  if (info.kind === 'tif') return { blob: await ccittToTiff(doc, st), ext: 'tif' };
+  if (mode === 'orig' && (info.kind === 'jpg' || info.kind === 'jp2')) {
+    const { data } = await streamPrefixDecode(st, doc, ['DCTDecode', 'DCT', 'JPXDecode', 'JPX']);
+    return { blob: new Blob([data], { type: info.kind === 'jpg' ? 'image/jpeg' : 'image/jp2' }), ext: info.kind };
+  }
+  const im = await loadImage(doc, st, res, [0, 0, 0]);
+  if (!im || im.placeholder) return null;
+  return { blob: await canvasBlob(im.canvas, 'image/png'), ext: 'png' };
+}
 // "1-3, 5, 8-" → [[1,2,3],[5],[8..total]] ; throws with a readable message
 function parseRanges(text, total) {
   const groups = [];
@@ -3810,13 +3944,13 @@ if (typeof document !== 'undefined') (() => {
     } finally { busy = false; $('make').disabled = !ready().length; }
   };
   /* ---------- mode tabs, merge, split ---------- */
-  let mode = ['nup', 'merge', 'split', 'trim'].includes(store.mode) ? store.mode : 'nup';
+  let mode = ['nup', 'merge', 'split', 'trim', 'img'].includes(store.mode) ? store.mode : 'nup';
   const extraUrls = [];
   const tabs = $('tabs');
   function setMode(m) {
     mode = m;
     for (const b of tabs.children) b.classList.toggle('on', b.dataset.m === m);
-    for (const k of ['nup', 'merge', 'split', 'trim']) $('m-' + k).hidden = k !== m;
+    for (const k of ['nup', 'merge', 'split', 'trim', 'img']) $('m-' + k).hidden = k !== m;
     placePNPanel();
     try { store.mode = m; const o = JSON.parse(localStorage.getItem('pdfnup') || '{}'); o.mode = m; localStorage.setItem('pdfnup', JSON.stringify(o)); } catch {}
     draw();
@@ -3851,6 +3985,7 @@ if (typeof document !== 'undefined') (() => {
   }
   function drawOther() {
     drawTrim();
+    if (mode === 'img') drawImg();
     const pages = allPages(), files = ready();
     // merge
     if (mode === 'merge') renderMergeGrid();
@@ -4303,6 +4438,156 @@ if (typeof document !== 'undefined') (() => {
   $('pickBtn').onclick = () => runPick('one');
   $('pickDel').onclick = () => runPick('del');
   $('pickZip').onclick = () => runPick('zip');
+  /* ---------- PDF → PNG / JPEG ---------- */
+  const imgUrls = [];
+  const clearImgOut = () => { imgUrls.splice(0).forEach(u => URL.revokeObjectURL(u)); $('imgOut').innerHTML = ''; if (!busy) st2('imgStatus', ''); };
+  const imgLink = (blob, file, label, cls = 'btn') => { const a = linkBtn(blob, file, label, cls); imgUrls.push(extraUrls.pop()); return a; };
+  const imgIds = ['imgDpi', 'imgFmt', 'imgRange', 'imgAnnots'];
+  $('imgRange').addEventListener('input', () => { if (typeof clearExOut === 'function') { exFound = []; clearExOut(); renderEx(); } });
+  for (const id of imgIds) {
+    if (store[id] !== undefined) { const el = $(id); if (el.type === 'checkbox') el.checked = store[id]; else el.value = store[id]; }
+    $(id).addEventListener('input', () => {
+      try { const o = JSON.parse(localStorage.getItem('pdfnup') || '{}'); for (const k of imgIds) { const el = $(k); o[k] = el.type === 'checkbox' ? el.checked : el.value; } localStorage.setItem('pdfnup', JSON.stringify(o)); } catch {}
+      clearImgOut(); drawImg();
+    });
+  }
+  const MAX_PX = 40e6, MAX_SIDE = 12000; // keep within what browsers can hold in one canvas
+  const imgTargets = () => { const pages = allPages(); const r = $('imgRange').value.trim(); return r ? parseRanges(r, pages.length).flat().map(n => ({ ...pages[n - 1], idx: n })) : pages.map((x, i) => ({ ...x, idx: i + 1 })); };
+  const imgSize = (x, dpi) => { let s = dpi / 72; const d = x.pg.dims; s = Math.min(s, Math.sqrt(MAX_PX / (d.w * d.h)), MAX_SIDE / Math.max(d.w, d.h)); return { s, w: Math.round(d.w * s), h: Math.round(d.h * s) }; };
+  function drawImg() {
+    const kind = document.querySelector('input[name=imgKind]:checked').value;
+    $('kindPage').hidden = kind !== 'page'; $('kindExtract').hidden = kind !== 'extract';
+    if ($('exScan')) $('exScan').disabled = busy || !allPages().length;
+    const pages = allPages();
+    let list = [], err = null;
+    try { list = pages.length ? imgTargets() : []; } catch (e) { err = e.message; }
+    $('imgRange').classList.toggle('bad', !!err);
+    if (!pages.length) $('imgSum').textContent = 'PDF を追加してください．';
+    else if (err) $('imgSum').textContent = err;
+    else {
+      const dpi = +$('imgDpi').value, sz = imgSize(list[0], dpi);
+      $('imgSum').textContent = `${list.length} ページを ${$('imgFmt').value === 'png' ? 'PNG' : 'JPEG'} に変換（1 ページ目は ${sz.w} × ${sz.h} ピクセル）` + (list.length > 1 ? '・ZIP にまとめて保存' : '');
+    }
+    $('imgBtn').disabled = !list.length || !!err || busy;
+  }
+  $('imgBtn').onclick = async () => {
+    let list; try { list = imgTargets(); } catch { return; }
+    if (!list.length) return;
+    clearImgOut(); busy = true; drawImg();
+    const t0 = performance.now(), dpi = +$('imgDpi').value, png = $('imgFmt').value === 'png', ext = png ? 'png' : 'jpg';
+    const base = baseName(), w = String(allPages().length).length, outs = [];
+    try {
+      for (let i = 0; i < list.length; i++) {
+        st2('imgStatus', `変換中… ${i + 1} / ${list.length} ページ`);
+        const x = list[i], sz = imgSize(x, dpi);
+        const cv = await renderPageTo(x.src.doc, x.pg, sz.w, { annots: $('imgAnnots').checked });
+        const blob = cv.convertToBlob ? await cv.convertToBlob(png ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.92 })
+          : await new Promise(r => cv.toBlob(r, png ? 'image/png' : 'image/jpeg', 0.92));
+        outs.push({ name: `${base}_p${String(x.idx).padStart(w, '0')}.${ext}`, blob });
+        cv.width = cv.height = 0;
+        await tick();
+      }
+      const mb = outs.reduce((a, o) => a + o.blob.size, 0) / 1048576;
+      st2('imgStatus', `${outs.length} 枚・${mb < 10 ? mb.toFixed(1) : mb.toFixed(0)} MB・${((performance.now() - t0) / 1000).toFixed(1)} 秒`, 'ok');
+      if (outs.length === 1) $('imgOut').append(imgLink(outs[0].blob, outs[0].name, '保存'), imgLink(outs[0].blob, null, '開く', 'btn sub'));
+      else {
+        $('imgOut').append(imgLink(await makeZip(outs), `${base}_画像.zip`, `まとめて保存（ZIP）`));
+        const ul = document.createElement('ul'); ul.className = 'outs';
+        for (const o of outs) { const li = document.createElement('li'); const n = document.createElement('span'); n.textContent = o.name; li.append(n, imgLink(o.blob, o.name, '保存', 'btn sub'), imgLink(o.blob, null, '開く', 'btn sub')); ul.append(li); }
+        $('imgOut').append(ul);
+      }
+    } catch (e) { console.error(e); st2('imgStatus', 'エラー: ' + (e.message || e), 'err'); }
+    finally { busy = false; drawImg(); }
+  };
+  /* ---------- extract embedded images ---------- */
+  let exFound = [], exUrls = [];
+  const clearExOut = () => { exUrls.splice(0).forEach(u => URL.revokeObjectURL(u)); $('exOut').innerHTML = ''; if (!busy) st2('exStatus', ''); };
+  const exLink = (blob, file, label, cls = 'btn') => { const a = linkBtn(blob, file, label, cls); exUrls.push(extraUrls.pop()); return a; };
+  const KIND = { jpg: 'JPEG', jp2: 'JPEG 2000', tif: '白黒（CCITT → TIFF）', png: 'PNG', jbig2: 'JBIG2（未対応）' };
+  for (const id of ['exMode', 'exSmall']) {
+    if (store[id] !== undefined) { const el = $(id); if (el.type === 'checkbox') el.checked = store[id]; else el.value = store[id]; }
+    $(id).addEventListener('change', () => { try { const o = JSON.parse(localStorage.getItem('pdfnup') || '{}'); o.exMode = $('exMode').value; o.exSmall = $('exSmall').checked; localStorage.setItem('pdfnup', JSON.stringify(o)); } catch {} clearExOut(); renderEx(); });
+  }
+  if (['page', 'extract'].includes(store.imgKind)) document.querySelector(`input[name=imgKind][value=${store.imgKind}]`).checked = true;
+  document.querySelectorAll('input[name=imgKind]').forEach(r => r.addEventListener('change', () => { try { const o = JSON.parse(localStorage.getItem('pdfnup') || '{}'); o.imgKind = r.value; localStorage.setItem('pdfnup', JSON.stringify(o)); } catch {} drawImg(); }));
+  const exVisible = () => exFound.filter(x => !($('exSmall').checked && (x.w < 32 || x.h < 32)));
+  function renderEx() {
+    const ul = $('exList'); ul.innerHTML = '';
+    const vis = exVisible(), sel = vis.filter(x => x.sel && x.kind !== 'jbig2');
+    $('exCount').textContent = exFound.length ? `${vis.length} 個の画像（${sel.length} 個を選択）` + (exFound.length > vis.length ? `・小さい画像 ${exFound.length - vis.length} 個を除外` : '') : '';
+    $('exTools').hidden = !vis.length;
+    $('exSave').disabled = !sel.length || busy;
+    for (const x of vis) {
+      const li = document.createElement('label'); li.className = 'excell' + (x.sel && x.kind !== 'jbig2' ? ' on' : '') + (x.kind === 'jbig2' ? ' na' : '');
+      li.innerHTML = '<input type="checkbox"><span class="th"></span><span class="meta"><b></b><span></span></span>';
+      const cb = li.querySelector('input'); cb.checked = x.sel && x.kind !== 'jbig2'; cb.disabled = x.kind === 'jbig2';
+      cb.addEventListener('change', () => { x.sel = cb.checked; clearExOut(); renderEx(); });
+      if (x.thumb) { const im = new Image(); im.src = x.thumb; im.alt = ''; li.querySelector('.th').append(im); }
+      li.querySelector('b').textContent = `${x.w} × ${x.h}`;
+      li.querySelector('.meta span').textContent = `${KIND[x.kind]}${x.smask ? '・透明あり' : ''}・p${[...x.pages].slice(0, 4).join(',')}${x.pages.size > 4 ? '…' : ''}`;
+      ul.append(li);
+    }
+  }
+  async function exThumb(x) {
+    try {
+      let cv;
+      if (x.kind === 'jbig2' || x.kind === 'tif') return null;
+      const im = await loadImage(x.doc, x.st, x.res, [0, 0, 0]);
+      if (!im || im.placeholder) return null;
+      const k = Math.min(1, 160 / Math.max(im.w, im.h)); cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.w * k)); cv.height = Math.max(1, Math.round(im.h * k));
+      cv.getContext('2d').drawImage(im.canvas, 0, 0, cv.width, cv.height);
+      return cv.toDataURL('image/png');
+    } catch { return null; }
+  }
+  $('exScan').onclick = async () => {
+    let list; try { list = imgTargets(); } catch (e) { st2('exStatus', e.message, 'err'); return; }
+    clearExOut(); busy = true; drawImg(); exFound = [];
+    const map = new Map();
+    try {
+      for (let i = 0; i < list.length; i++) {
+        st2('exStatus', `探しています… ${i + 1} / ${list.length} ページ`);
+        const x = list[i], res = await x.src.doc.resolve(x.pg.res);
+        const found = [];
+        await findImages(x.src.doc, res, (key, st, r) => found.push([key, st, r]));
+        for (const [key, st, r] of found) {
+          const k = x.src.name + '|' + (typeof key === 'string' ? key : exFound.length + map.size);
+          if (map.has(k)) { map.get(k).pages.add(x.idx); continue; }
+          const info = await imageInfo(x.src.doc, st);
+          const rec = { k, doc: x.src.doc, src: x.src, st, res: r, pages: new Set([x.idx]), sel: true, ...info };
+          map.set(k, rec); exFound.push(rec);
+        }
+      }
+      exFound.forEach((x, i) => x.no = i + 1);
+      st2('exStatus', exFound.length ? '' : '画像は見つかりませんでした', exFound.length ? '' : 'err');
+      renderEx();
+      for (const x of exVisible().slice(0, 300)) { x.thumb = await exThumb(x); }
+      renderEx();
+    } catch (e) { console.error(e); st2('exStatus', 'エラー: ' + (e.message || e), 'err'); }
+    finally { busy = false; drawImg(); renderEx(); }
+  };
+  $('exAll').onclick = () => { exVisible().forEach(x => x.sel = true); clearExOut(); renderEx(); };
+  $('exNone').onclick = () => { exVisible().forEach(x => x.sel = false); clearExOut(); renderEx(); };
+  $('exSave').onclick = async () => {
+    const sel = exVisible().filter(x => x.sel && x.kind !== 'jbig2'); if (!sel.length) return;
+    clearExOut(); busy = true; renderEx();
+    const t0 = performance.now(), mode = $('exMode').value, outs = [], w = String(exFound.length).length;
+    let skipped = 0;
+    try {
+      for (let i = 0; i < sel.length; i++) {
+        st2('exStatus', `書き出し中… ${i + 1} / ${sel.length}`);
+        const x = sel[i], r = await exportImage(x.doc, x.st, x.res, mode);
+        if (!r) { skipped++; continue; }
+        outs.push({ name: `${x.src.name.replace(/\.pdf$/i, '')}_p${[...x.pages][0]}_画像${String(x.no).padStart(w, '0')}.${r.ext}`, blob: r.blob });
+        if (i % 4 === 3) await tick();
+      }
+      const mb = outs.reduce((a, o) => a + o.blob.size, 0) / 1048576;
+      st2('exStatus', `${outs.length} 個・${mb < 10 ? mb.toFixed(1) : mb.toFixed(0)} MB・${((performance.now() - t0) / 1000).toFixed(1)} 秒` + (skipped ? `（${skipped} 個は書き出せませんでした）` : ''), outs.length ? 'ok' : 'err');
+      if (outs.length === 1) $('exOut').append(exLink(outs[0].blob, outs[0].name, '保存'), exLink(outs[0].blob, null, '開く', 'btn sub'));
+      else if (outs.length) $('exOut').append(exLink(await makeZip(outs), `${baseName()}_埋め込み画像.zip`, 'まとめて保存（ZIP）'));
+    } catch (e) { console.error(e); st2('exStatus', 'エラー: ' + (e.message || e), 'err'); }
+    finally { busy = false; renderEx(); }
+  };
   const cutOpts = () => ({ cut: $('cut').value, rtl: $('rtl').value === '1', cutSmall: $('cutSmall').checked, keepFirst: $('keepFirst').checked });
   const cutIds = ['cut', 'rtl', 'cutSmall', 'keepFirst'];
   for (const id of cutIds) {
