@@ -517,7 +517,9 @@ function addFromText(text){
     entries.push(e);
   }
   save(); render();
-  return { added: list.length, err };
+  const newIds = new Set(list.map(e => e.id)), dm = dupMap();
+  const dupKeys = entries.filter(e => newIds.has(e.id) && dm.has(e.id)).map(e => e.key);
+  return { added: list.length, err, dupKeys };
 }
 /* RIS と BibTeX が混在した貼り付けを分ける */
 function splitMixed(text){
@@ -533,24 +535,52 @@ function splitMixed(text){
 }
 
 /* ---------- 重複検出（DOI または題名） ---------- */
-function dupMap(){
-  const by = new Map(), res = new Map();
+/* DOI・PMID・題名（＋年）が一致する文献をまとめてグループにする */
+function dupGroups(){
+  const parent = new Map(entries.map(e => [e.id, e.id]));
+  const find = x => { while (parent.get(x) !== x){ parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const by = new Map();
   for (const e of entries){
     const sig = [];
-    const d = get(e, 'doi').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '');
+    const d = get(e, 'doi').toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').trim();
     if (d) sig.push('doi:' + d);
-    const t = norm(get(e, 'title')); if (t.length > 8) sig.push('t:' + t);
-    for (const s of sig){ if (!by.has(s)) by.set(s, []); by.get(s).push(e); }
+    const pm = get(e, 'pmid').trim(); if (pm) sig.push('pmid:' + pm);
+    const t = norm(get(e, 'title')); if (t.length > 8) sig.push('t:' + t + ':' + ((get(e, 'year').match(/\d{4}/) || [''])[0]));
+    for (const s of sig){ if (by.has(s)) parent.set(find(e.id), find(by.get(s))); else by.set(s, e.id); }
   }
-  for (const group of by.values()) if (group.length > 1)
-    for (const e of group) res.set(e.id, group.filter(x => x !== e).map(x => x.key));
+  const g = new Map();
+  for (const e of entries){ const r = find(e.id); if (!g.has(r)) g.set(r, []); g.get(r).push(e); }
+  return [...g.values()].filter(x => x.length > 1);
+}
+function dupMap(){
+  const res = new Map();
+  for (const group of dupGroups()) for (const e of group) res.set(e.id, group.filter(x => x !== e).map(x => x.key));
   return res;
 }
+let dupOnly = false;
 
 /* ---------- 描画 ---------- */
+function renderDupNotice(){
+  const n = $('notice'); n.innerHTML = '';
+  const groups = dupGroups(); if (!groups.length) return;
+  const box = el('div', 'notice'); box.style.display = 'grid';
+  const top = el('div', 'row between');
+  top.append(el('b', null, `重複の可能性がある文献が ${groups.length} 組（${groups.reduce((s, g) => s + g.length, 0)} 件）あります`),
+    btn(dupOnly ? 'すべて表示' : '重複だけ表示', null, () => { dupOnly = !dupOnly; render(); }));
+  box.append(top);
+  for (const g of groups){
+    const line = el('div', null, g.map(e => e.key).join(' ／ ') + '：' + (plain(get(g[0], 'title')) || '題名なし'));
+    line.style.overflowWrap = 'anywhere'; line.style.color = 'var(--ink)';
+    box.append(line);
+  }
+  box.append(el('div', null, '残さない方をカードの「削除」で消してください．'));
+  n.append(box);
+}
+
 function visible(){
   const q = $('filter').value.trim().toLowerCase();
-  let v = entries.filter(e => !q || (e.key + ' ' + plain(get(e, 'author')) + ' ' + plain(get(e, 'title')) + ' ' + get(e, 'year')).toLowerCase().includes(q));
+  const dm = dupOnly ? dupMap() : null;
+  let v = entries.filter(e => (!dm || dm.has(e.id)) && (!q || (e.key + ' ' + plain(get(e, 'author')) + ' ' + plain(get(e, 'title')) + ' ' + get(e, 'year')).toLowerCase().includes(q)));
   const s = $('sort').value;
   if (s === 'key') v = [...v].sort((a, b) => a.key.localeCompare(b.key));
   if (s === 'year') v = [...v].sort((a, b) => (get(b, 'year') || '0').localeCompare(get(a, 'year') || '0'));
@@ -565,6 +595,8 @@ function render(){
   $('count').innerHTML = '';
   $('count').append(el('b', null, String(entries.length)), ' 件' + (v.length !== entries.length ? `（表示 ${v.length} 件）` : ''));
   if (dupCount){ const w = el('span', 'pill dup', `重複の可能性 ${dupCount}`); w.style.marginLeft = '8px'; $('count').append(w); }
+  if (!dupCount) dupOnly = false;
+  renderDupNotice();
   $('copyAll').disabled = !v.length; $('saveBib').disabled = !v.length; $('delAll').disabled = !entries.length;
 
   list.innerHTML = '';
@@ -651,10 +683,11 @@ function copyText(text, msg){
 
 $('add').onclick = () => {
   const t = $('src').value; if (!t.trim()) return;
-  const { added, err } = addFromText(t);
+  const { added, err, dupKeys = [] } = addFromText(t);
   const m = $('inMsg'); m.innerHTML = '';
   if (added){ m.append(el('span', 'ok', `${added} 件を追加しました`)); $('src').value = ''; }
   if (err) m.append(el('span', 'warn', (added ? ' ・ ' : '') + err));
+  notifyDups(dupKeys);
 };
 $('clearSrc').onclick = () => { $('src').value = ''; $('inMsg').textContent = ''; };
 $('protect').onchange = () => {
@@ -733,13 +766,14 @@ async function readText(f){
 async function readFiles(files){
   const list = [...files]; if (!list.length) return;
   const m = $('inMsg'); m.innerHTML = ''; m.textContent = `${list.length} ファイルを読み込み中…`;
-  const results = [];
+  const results = [], allDup = [];
   for (const f of list){            // 1ファイルずつ判別・取り込み（1つ失敗しても他は続ける）
     let text = '';
     try { text = await readText(f); } catch(e){ results.push([f.name, 0, '読み込めません']); continue; }
     const kind = detect(text);
     if (!kind){ results.push([f.name, 0, 'RIS / NBIB / BibTeX ではありません']); continue; }
-    const { added, err } = addFromText(text);
+    const { added, err, dupKeys = [] } = addFromText(text);
+    allDup.push(...dupKeys);
     results.push([f.name, added, err, ({ ris: 'RIS', nbib: 'NBIB', bib: 'BibTeX' })[kind]]);
   }
   const total = results.reduce((s, r) => s + r[1], 0);
@@ -750,6 +784,14 @@ async function readFiles(files){
     line.style.overflowWrap = 'anywhere';
     m.append(line);
   }
+  notifyDups(allDup);
+}
+/* 取り込んだ文献に重複があれば知らせる（キーは付け直し後のものを表示） */
+function notifyDups(keys){
+  if (!keys.length) return;
+  const m = $('inMsg'), w = el('div', 'warn', `重複の可能性：${keys.length} 件（一覧上部に表示）`);
+  m.append(w);
+  toast(`取り込んだ文献のうち ${keys.length} 件が重複している可能性があります`);
 }
 $('file').onchange = e => { readFiles(e.target.files); e.target.value = ''; };
 const dz = $('dropzone');

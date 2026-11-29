@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>証明写真トリミング 4×3cm</title>
+<style>
+/* VOICE: 静かで正確な道具。写真館の作業台のように迷わせない
+   IDEA: 証明写真機の撮影画面 ― 枠とガイドに顔を合わせる
+   PICTURE: ガイド付きのトリミング枠そのものを大きく
+   COLOUR and TYPE: 白地と墨、証明写真の背景色の青を一点。システム書体（オフライン）
+   LAYOUT: 左に作業画面、右に十字キーと保存。600px未満は縦積み */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--panel:light-dark(#f3f5f7,#1b1e21);--line:light-dark(#d9dde2,#30353a);--ink:light-dark(#15181b,#e9ecef);--sub:light-dark(#5b636b,#9aa3ab);--acc:light-dark(#2563c9,#6ea2ff);--stage:light-dark(#e6e9ed,#0b0c0d);--warn:light-dark(#a3400a,#ffad73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;overflow-x:clip}
+header{padding:16px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:700}
+header p{margin:0;color:var(--sub);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:8px max(4vw,16px) 32px;max-width:1240px}
+#stage{position:relative;background:var(--stage);border-radius:14px;overflow:hidden;height:min(78vh,760px);touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}
+#view{position:absolute;inset:0;width:100%;height:100%}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:20px;pointer-events:none}
+#empty>*{pointer-events:auto}
+#empty p{margin:0;color:var(--ink);background:color-mix(in srgb,var(--bg) 85%,transparent);padding:4px 10px;border-radius:8px;font-size:14px}
+#stage.drop{outline:3px dashed var(--acc);outline-offset:-8px}
+aside{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border-radius:14px;padding:14px}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:700}
+button,select,.btn{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:hover,.btn:hover{border-color:var(--acc)}
+button:focus-visible,select:focus-visible,.btn:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:active{background:color-mix(in srgb,var(--acc) 14%,var(--bg))}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+.primary:active{background:color-mix(in srgb,var(--acc) 80%,#000)}
+.btn{display:inline-flex;align-items:center;justify-content:center}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.pad{display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,56px);gap:6px;justify-content:center}
+.pad button{padding:0;font-size:22px;border-radius:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>button{flex:1 1 0}
+.ctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.ctl button{font-size:15px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:10px}
+.seg button{flex:1;border:0;border-radius:0;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+label.l{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-top:8px}
+label.l select{max-width:62%}
+.info{font-size:13px;color:var(--sub);margin:8px 0 0}
+.warn{color:var(--warn)}
+#res{display:none;margin-top:10px;text-align:center}
+#res img{max-width:120px;border:1px solid var(--line);display:block;margin:0 auto 4px}
+.note{font-size:13px;color:var(--sub);margin:0}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#stage{height:62vh;min-height:380px}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
+@media(prefers-reduced-motion:no-preference){button{transition:background .12s,border-color .12s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>証明写真トリミング 4×3cm</h1>
+  <p>写真は端末の中だけで処理します（外部送信なし・オフライン動作）</p>
+</header>
+<main>
+  <div id="stage" aria-label="トリミング画面。ドラッグで移動、ピンチやホイールで拡大縮小">
+    <canvas id="view"></canvas>
+    <div id="empty">
+      <label class="btn primary">写真を選ぶ<input type="file" accept="image/*" class="pick"></label>
+      <p>またはここに写真をドロップ</p>
+    </div>
+  </div>
+  <aside>
+    <section class="card">
+      <h2>位置と大きさ</h2>
+      <div class="pad">
+        <span></span><button data-act="up" aria-label="上へ">↑</button><span></span>
+        <button data-act="left" aria-label="左へ">←</button><button data-act="center" aria-label="中央に戻す" style="font-size:13px">中央</button><button data-act="right" aria-label="右へ">→</button>
+        <span></span><button data-act="down" aria-label="下へ">↓</button><span></span>
+      </div>
+      <div class="ctl">
+        <button data-act="zin">＋ 拡大</button><button data-act="zout">− 縮小</button>
+        <button data-act="rl">⟲ 傾き</button><button data-act="rr">傾き ⟳</button>
+      </div>
+      <div class="seg" role="group" aria-label="1回の動き">
+        <button data-step="0" aria-pressed="false">細かく</button><button data-step="1" aria-pressed="true">普通</button><button data-step="2" aria-pressed="false">大きく</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="undo">元に戻す</button><button id="reset">最初から</button>
+      </div>
+      <p class="info">ボタン長押しで連続移動。キーボードは矢印・＋／−・［／］（傾き）。</p>
+    </section>
+    <section class="card">
+      <h2>ガイド</h2>
+      <label class="l">ガイドを表示<input type="checkbox" id="gOn" checked></label>
+      <p class="note" style="margin-top:8px">頭頂を上の青線（余白約4mm）、あごを下の青線に合わせ、鼻を中央線に。頭頂〜あごは約24mm、肩は緑の弧に沿わせます。提出先に規定がある場合はそちらを優先してください。</p>
+    </section>
+    <section class="card">
+      <h2>保存</h2>
+      <label class="l">解像度<select id="resSel"><option value="0">元の画質のまま</option><option value="600">600dpi（709×945）</option><option value="350">350dpi（413×551）</option></select></label>
+      <label class="l">形式<select id="fmt"><option value="jpg">JPEG（最高画質）</option><option value="png">PNG（無劣化）</option></select></label>
+      <p class="info" id="outInfo">写真を選ぶと出力サイズが表示されます</p>
+      <div class="ctl">
+        <button class="primary" id="save" disabled>4×3cmで保存</button>
+        <button id="sheet" disabled>L判に6枚</button>
+      </div>
+      <label class="btn" style="margin-top:8px;width:100%">別の写真を選ぶ<input type="file" accept="image/*" class="pick"></label>
+      <div id="res"><img id="resImg" alt="保存した画像"><p class="note">保存されない場合はこの画像を長押し／右クリックで保存</p></div>
+    </section>
+  </aside>
+</main>
+<script>
+{
+const MMW=30,MMH=40;
+const stage=document.getElementById('stage'),cv=document.getElementById('view'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let img=null,name='idphoto',cx=0,cy=0,w=300,rot=0,step=1,hist=[];
+let F={x:0,y:0,w:0,h:0,k:1},W=0,H=0,dpr=1;
+const STEPS=[{m:2,z:1.01,r:.2},{m:8,z:1.03,r:.5},{m:30,z:1.1,r:1.5}];
+
+function layout(){
+  dpr=window.devicePixelRatio||1;W=stage.clientWidth;H=stage.clientHeight;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  let fh=H*.84,fw=fh*.75;
+  if(fw>W-130){fw=Math.max(120,W-130);fh=fw/.75}
+  F.w=fw;F.h=fh;F.x=(W-fw)/2;F.y=(H-fh)/2;draw();
+}
+function fit(){
+  if(!img)return;
+  w=Math.min(img.naturalWidth,img.naturalHeight*.75);cx=img.naturalWidth/2;cy=img.naturalHeight/2;rot=0;
+}
+function snap(){hist.push([cx,cy,w,rot]);if(hist.length>200)hist.shift()}
+function pan(dx,dy){const c=Math.cos(-rot),s=Math.sin(-rot);cx-=(dx*c-dy*s)/F.k;cy-=(dx*s+dy*c)/F.k}
+function zoom(f){const m=img?Math.max(img.naturalWidth,img.naturalHeight)*3:3000;w=Math.min(m,Math.max(24,w/f))}
+
+function paint(c,ow,oh,k){
+  c.save();c.translate(ow/2,oh/2);c.rotate(rot);c.scale(k,k);c.translate(-cx,-cy);
+  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(img,0,0);c.restore();
+}
+function outside(){
+  if(!img)return false;const hw=w/2,hh=w*2/3,c=Math.cos(-rot),s=Math.sin(-rot);
+  return [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].some(([x,y])=>{const px=cx+x*c-y*s,py=cy+x*s+y*c;return px<-.5||py<-.5||px>img.naturalWidth+.5||py>img.naturalHeight+.5});
+}
+function draw(){
+  const st=getComputedStyle(document.documentElement);
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  F.k=F.w/w;
+  if(img){
+    ctx.fillStyle='#fff';ctx.fillRect(F.x,F.y,F.w,F.h);
+    ctx.save();ctx.translate(F.x,F.y);paint(ctx,F.w,F.h,F.k);ctx.restore();
+    ctx.fillStyle='rgba(10,12,14,.62)';ctx.beginPath();ctx.rect(0,0,W,H);ctx.rect(F.x,F.y,F.w,F.h);ctx.fill('evenodd');
+  }else{ctx.fillStyle=st.getPropertyValue('--bg');ctx.fillRect(F.x,F.y,F.w,F.h)}
+  ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.strokeRect(F.x,F.y,F.w,F.h);
+  const g=F.w/MMW,X=v=>F.x+v*g,Y=v=>F.y+v*g;
+  // 5mmごとの目盛り
+  ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1;ctx.beginPath();
+  for(let m=0;m<=MMH;m+=5){const l=m%10?5:9;ctx.moveTo(F.x-l,Y(m));ctx.lineTo(F.x,Y(m))}
+  for(let m=0;m<=MMW;m+=5){const l=m%10?5:9;ctx.moveTo(X(m),F.y+F.h);ctx.lineTo(X(m),F.y+F.h+l)}
+  ctx.stroke();
+  if($('gOn').checked){
+    const acc='rgba(70,140,255,';
+    // 頭: 頭頂4mm・あご28mm（縦24mm・横19mm）、肩: 枠下辺中心の半楕円
+    const HX=15,HY=16,HRX=9.6,HRY=12;
+    ctx.fillStyle=acc+'.2)';ctx.fillRect(F.x,Y(3),F.w,2*g);ctx.fillRect(F.x,Y(27),F.w,2*g);
+    ctx.lineWidth=1.5;ctx.strokeStyle=acc+'.95)';ctx.setLineDash([]);
+    [4,28].forEach(m=>{ctx.beginPath();ctx.moveTo(F.x,Y(m));ctx.lineTo(F.x+F.w,Y(m));ctx.stroke()});
+    ctx.strokeStyle='rgba(170,215,40,.95)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(X(15),F.y);ctx.lineTo(X(15),F.y+F.h);ctx.lineWidth=1;ctx.stroke();
+    ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(X(HX),Y(HY),HRX*g,HRY*g,0,0,Math.PI*2);ctx.stroke();
+    ctx.save();ctx.beginPath();ctx.rect(F.x,F.y,F.w,F.h);ctx.ellipse(X(HX),Y(HY),HRX*g,HRY*g,0,0,Math.PI*2);ctx.clip('evenodd');
+    ctx.beginPath();ctx.ellipse(X(15),Y(40),15*g,14*g,0,Math.PI,Math.PI*2);ctx.stroke();ctx.restore();
+    ctx.setLineDash([4,4]);ctx.lineWidth=1;ctx.strokeStyle='rgba(255,255,255,.7)';
+    ctx.beginPath();ctx.moveTo(X(HX-HRX),Y(HY));ctx.lineTo(X(HX+HRX),Y(HY));ctx.stroke();ctx.setLineDash([]);
+    ctx.font='12px system-ui,sans-serif';ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillStyle=img?'#fff':st.getPropertyValue('--ink');
+    [[4,'頭頂'],[16,'目'],[28,'あご'],[33,'肩']].forEach(([m,t])=>ctx.fillText(t,F.x+F.w+8,Y(m)));
+  }
+  ctx.textAlign='right';ctx.font='12px system-ui,sans-serif';ctx.fillStyle=img?'#fff':st.getPropertyValue('--sub');ctx.textBaseline='middle';
+  ctx.fillText('40mm',F.x-12,Y(20));ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText('30mm',X(15),F.y+F.h+12);
+  info();
+}
+function outW(){const r=+$('resSel').value;return r?Math.round(r*MMW/25.4):Math.min(4000,Math.max(1,Math.round(w)))}
+function info(){
+  const el=$('outInfo');if(!img){return}
+  const ow=outW(),oh=Math.round(ow*4/3),dpi=Math.round(ow/(MMW/25.4));
+  let t=`出力 ${ow}×${oh}px（約${dpi}dpi）`;
+  const low=Math.round(w)<354,out=outside();
+  el.innerHTML='';el.append(t);
+  if(low){const s=document.createElement('span');s.className='warn';s.textContent='　元写真の解像度が不足気味です（拡大しすぎ）';el.append(document.createElement('br'),s)}
+  if(out){const s=document.createElement('span');s.className='warn';s.textContent='　枠に写真の外側が入っています（白になります）';el.append(document.createElement('br'),s)}
+}
+
+// ファイル読み込み
+function load(file){
+  if(!file||!file.type.startsWith('image/'))return;
+  const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{img=im;name=(file.name||'photo').replace(/\.[^.]+$/,'');hist=[];fit();$('empty').style.display='none';$('save').disabled=$('sheet').disabled=false;$('res').style.display='none';draw()};
+  im.onerror=()=>alertBox('この写真は読み込めませんでした（HEICの場合はJPEGで選び直してください）');
+  im.src=url;
+}
+function alertBox(t){$('outInfo').innerHTML='';const s=document.createElement('span');s.className='warn';s.textContent=t;$('outInfo').append(s)}
+document.querySelectorAll('.pick').forEach(i=>i.addEventListener('change',e=>{load(e.target.files[0]);e.target.value=''}));
+stage.addEventListener('dragover',e=>{e.preventDefault();stage.classList.add('drop')});
+stage.addEventListener('dragleave',()=>stage.classList.remove('drop'));
+stage.addEventListener('drop',e=>{e.preventDefault();stage.classList.remove('drop');load(e.dataTransfer.files[0])});
+
+// ボタン操作（長押しで連続）
+function act(a){
+  if(!img)return;const S=STEPS[step];
+  ({up:()=>pan(0,-S.m),down:()=>pan(0,S.m),left:()=>pan(-S.m,0),right:()=>pan(S.m,0),
+    center:()=>{cx=img.naturalWidth/2;cy=img.naturalHeight/2},
+    zin:()=>zoom(S.z),zout:()=>zoom(1/S.z),
+    rl:()=>{rot-=S.r*Math.PI/180},rr:()=>{rot+=S.r*Math.PI/180}})[a]();draw();
+}
+let timer=null,delay=null;
+function stopRep(){clearTimeout(delay);clearInterval(timer);timer=delay=null}
+document.querySelectorAll('[data-act]').forEach(b=>{
+  const a=b.dataset.act;
+  b.addEventListener('pointerdown',e=>{if(!img)return;e.preventDefault();snap();act(a);if(a==='center')return;delay=setTimeout(()=>{timer=setInterval(()=>act(a),45)},350)});
+  ['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,stopRep));
+  b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();snap();act(a)}});
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+});
+document.querySelectorAll('[data-step]').forEach(b=>b.addEventListener('click',()=>{step=+b.dataset.step;document.querySelectorAll('[data-step]').forEach(x=>x.setAttribute('aria-pressed',x===b))}));
+$('undo').addEventListener('click',()=>{const h=hist.pop();if(h){[cx,cy,w,rot]=h;draw()}});
+$('reset').addEventListener('click',()=>{if(img){snap();fit();draw()}});
+$('gOn').addEventListener('change',draw);$('resSel').addEventListener('change',info);
+document.addEventListener('keydown',e=>{
+  if(!img||/SELECT|INPUT/.test(e.target.tagName))return;
+  const m={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right','+':'zin','=':'zin','-':'zout','[':'rl',']':'rr'}[e.key];
+  if(m){e.preventDefault();if(!e.repeat)snap();const s=step;if(e.shiftKey)step=2;act(m);step=s}
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click()}
+});
+
+// ドラッグ・ピンチ・ホイール
+const pts=new Map();let last=null;
+stage.addEventListener('pointerdown',e=>{if(!img||e.target.closest('label'))return;stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1)snap();stage.classList.add('drag');last=gest()});
+stage.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);const g=gest();
+  if(last&&g.n===last.n){pan(g.x-last.x,g.y-last.y);if(g.n>1&&last.d>0)zoom(g.d/last.d);draw()}
+  last=g;
+});
+function endPt(e){pts.delete(e.pointerId);last=pts.size?gest():null;if(!pts.size)stage.classList.remove('drag')}
+['pointerup','pointercancel'].forEach(t=>stage.addEventListener(t,endPt));
+function gest(){const a=[...pts.values()],n=a.length,x=a.reduce((s,p)=>s+p[0],0)/n,y=a.reduce((s,p)=>s+p[1],0)/n;return{n,x,y,d:n>1?Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]):0}}
+let wheelT=0;
+stage.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();if(Date.now()-wheelT>500)snap();wheelT=Date.now();zoom(Math.exp(-e.deltaY*.0015));draw()},{passive:false});
+
+// 保存
+function render(ow){const oh=Math.round(ow*4/3),c=document.createElement('canvas');c.width=ow;c.height=oh;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,ow,oh);paint(x,ow,oh,ow/w);return c}
+const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc(b){let c=~0;for(const v of b)c=CRC[(c^v)&255]^(c>>>8);return(~c)>>>0}
+async function withDpi(blob,dpi,png){
+  const u=new Uint8Array(await blob.arrayBuffer());dpi=Math.round(dpi);
+  if(png){
+    const ppm=Math.round(dpi/0.0254),ch=new Uint8Array(21),dv=new DataView(ch.buffer);
+    dv.setUint32(0,9);ch.set([112,72,89,115],4);dv.setUint32(8,ppm);dv.setUint32(12,ppm);ch[16]=1;dv.setUint32(17,crc(ch.subarray(4,17)));
+    return new Blob([u.subarray(0,33),ch,u.subarray(33)],{type:'image/png'});
+  }
+  if(u[2]===0xFF&&u[3]===0xE0&&u[6]===0x4A&&u[7]===0x46&&u[8]===0x49&&u[9]===0x46){u[13]=1;u[14]=dpi>>8;u[15]=dpi&255;u[16]=dpi>>8;u[17]=dpi&255}
+  return new Blob([u],{type:'image/jpeg'});
+}
+let lastUrl=null;
+async function out(c,dpi,suffix){
+  const png=$('fmt').value==='png',type=png?'image/png':'image/jpeg';
+  const b=await new Promise(r=>c.toBlob(r,type,1));if(!b){alertBox('画像を作れませんでした');return}
+  const blob=await withDpi(b,dpi,png);
+  if(lastUrl)URL.revokeObjectURL(lastUrl);lastUrl=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=lastUrl;a.download=`${name}_${suffix}.${png?'png':'jpg'}`;document.body.append(a);a.click();a.remove();
+  $('resImg').src=lastUrl;$('res').style.display='block';
+}
+$('save').addEventListener('click',()=>{const ow=outW();out(render(ow),ow/(MMW/25.4),'4x3cm')});
+$('sheet').addEventListener('click',()=>{
+  const dpi=Math.min(600,Math.max(300,outW()/(MMW/25.4))),m=dpi/25.4;
+  const SW=Math.round(127*m),SH=Math.round(89*m),pw=Math.round(MMW*m),ph=Math.round(pw*4/3),gp=Math.round(4*m);
+  const s=document.createElement('canvas');s.width=SW;s.height=SH;const x=s.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,SW,SH);
+  const p=render(pw),x0=Math.round((SW-3*pw-2*gp)/2),y0=Math.round((SH-2*ph-gp)/2);
+  x.strokeStyle='#c8c8c8';x.lineWidth=Math.max(1,m*.1);
+  for(let r=0;r<2;r++)for(let c=0;c<3;c++){const px=x0+c*(pw+gp),py=y0+r*(ph+gp);x.drawImage(p,px,py);x.strokeRect(px-.5,py-.5,pw+1,ph+1)}
+  out(s,dpi,'L_6枚');
+});
+
+const ro=new ResizeObserver(layout);ro.observe(stage);
+}
+</script>
+</body>
+</html>

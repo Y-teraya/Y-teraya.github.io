@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XPS → PDF 変換（オフライン）</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --ok:#1f8a4c; --err:#c0392b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --ok:#4cc27e; --err:#ff7b6b; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 4px; letter-spacing:.02em; }
+  .lead { color:var(--sub); margin:0 0 24px; }
+  #drop { border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:36px 20px; text-align:center; transition:.15s; cursor:pointer; }
+  #drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  #drop strong { display:block; font-size:17px; margin-bottom:6px; }
+  #drop span { color:var(--sub); font-size:13px; }
+  .btn { display:inline-block; margin-top:14px; padding:9px 18px; border-radius:9px; background:var(--accent); color:#fff; font-weight:600; border:0; font-size:14px; cursor:pointer; text-decoration:none; }
+  .opts { display:flex; flex-wrap:wrap; gap:14px 22px; margin:18px 2px 8px; font-size:14px; }
+  .opts label { display:flex; align-items:center; gap:8px; }
+  select { font:inherit; padding:4px 6px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  ul { list-style:none; padding:0; margin:22px 0 0; display:grid; gap:10px; }
+  li { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; gap:14px; align-items:center; }
+  li img { width:54px; height:70px; object-fit:contain; background:#fff; border:1px solid var(--line); border-radius:4px; flex:none; }
+  li .ph { width:54px; height:70px; border-radius:4px; background:var(--line); flex:none; }
+  li .info { flex:1; min-width:0; }
+  li .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  li .st { font-size:13px; color:var(--sub); }
+  li .st.err { color:var(--err); }
+  li .st.ok { color:var(--ok); }
+  progress { width:100%; height:6px; margin-top:4px; accent-color:var(--accent); }
+  li .btn { margin:0; flex:none; }
+  details { margin-top:30px; color:var(--sub); font-size:13px; }
+  details summary { cursor:pointer; }
+  details li { display:list-item; background:none; border:0; padding:0; }
+  details ul { list-style:disc; padding-left:20px; display:block; margin:6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>XPS → PDF 変換</h1>
+  <p class="lead">ブラウザ内だけで変換します。ファイルは外部に送信されず、インターネット接続なしで動作します。</p>
+
+  <div id="drop" tabindex="0">
+    <strong>.xps / .oxps ファイルをここにドロップ</strong>
+    <span>複数ファイルもまとめて変換できます</span><br>
+    <label class="btn">ファイルを選択<input id="file" type="file" accept=".xps,.oxps,application/vnd.ms-xpsdocument,application/oxps" multiple hidden></label>
+  </div>
+
+  <div class="opts">
+    <label>解像度
+      <select id="dpi">
+        <option value="150">150 dpi（軽量）</option>
+        <option value="200" selected>200 dpi（標準）</option>
+        <option value="300">300 dpi（高画質）</option>
+        <option value="400">400 dpi（印刷向け）</option>
+      </select>
+    </label>
+    <label>画像形式
+      <select id="fmt">
+        <option value="jpeg90" selected>JPEG（標準）</option>
+        <option value="jpeg97">JPEG（高品質）</option>
+        <option value="flate">劣化なし（ファイル大）</option>
+      </select>
+    </label>
+    <label><input id="text" type="checkbox" checked> 文字検索・コピー用のテキストを埋め込む</label>
+  </div>
+
+  <ul id="list"></ul>
+
+  <details>
+    <summary>対応範囲と制限</summary>
+    <ul>
+      <li>XPS（Microsoft XPS Document Writer 等）と OpenXPS（.oxps）に対応。</li>
+      <li>図形・塗り・線・グラデーション・画像（JPEG / PNG / TIFF）・埋め込みフォント（TrueType / OpenType・難読化フォント含む）・透明度・クリップを描画します。</li>
+      <li>各ページは画像として PDF に格納されます。「テキストを埋め込む」をオンにすると、見えない文字レイヤーが重なり、検索やコピーができます。</li>
+      <li>HD Photo（JPEG XR）画像と CCITT 圧縮の TIFF は表示できません。</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+'use strict';
+/* =====================================================================
+   Utilities
+   ===================================================================== */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const num = (s, d = 0) => { if (s == null || s === '') return d; const v = parseFloat(s); return isFinite(v) ? v : d; };
+const nums = s => (s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
+function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s; } }
+function normPath(p) { return safeDecode(p).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase(); }
+function resolvePart(base, uri) {
+  uri = (uri || '').trim();
+  let frag = '';
+  const h = uri.indexOf('#');
+  if (h >= 0) { frag = uri.slice(h + 1); uri = uri.slice(0, h); }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(uri)) { try { uri = new URL(uri).pathname; } catch {} }
+  const parts = uri.startsWith('/') ? [] : base.split('/').slice(0, -1);
+  for (const s of uri.split('/')) {
+    if (s === '' || s === '.') continue;
+    if (s === '..') parts.pop(); else parts.push(s);
+  }
+  return { path: normPath(parts.join('/')), frag };
+}
+function decodeText(u8) {
+  if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
+  if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
+  return new TextDecoder('utf-8').decode(u8);
+}
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0);
+  return c;
+}
+const M = (a, b, c, d, e, f) => new DOMMatrix([a, b, c, d, e, f]);
+const IDENT = [1, 0, 0, 1, 0, 0];
+
+/* =====================================================================
+   Inflate (pure JS; used for TIFF and as a fallback for ZIP)
+   ===================================================================== */
+const Inflate = (() => {
+  const LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const LEXT  = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DBASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const DEXT  = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  const CLORD = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  function tree(lens, n) {
+    const t = { count: new Uint16Array(16), sym: new Uint16Array(n) };
+    for (let i = 0; i < n; i++) t.count[lens[i]]++;
+    t.count[0] = 0;
+    const offs = new Uint16Array(16);
+    for (let i = 1, s = 0; i < 16; i++) { offs[i] = s; s += t.count[i]; }
+    for (let i = 0; i < n; i++) if (lens[i]) t.sym[offs[lens[i]]++] = i;
+    return t;
+  }
+  let FIXL, FIXD;
+  function fixed() {
+    if (FIXL) return;
+    const l = new Uint8Array(288);
+    for (let i = 0; i < 144; i++) l[i] = 8;
+    for (let i = 144; i < 256; i++) l[i] = 9;
+    for (let i = 256; i < 280; i++) l[i] = 7;
+    for (let i = 280; i < 288; i++) l[i] = 8;
+    FIXL = tree(l, 288);
+    FIXD = tree(new Uint8Array(30).fill(5), 30);
+  }
+  function inflateRaw(src, sizeHint) {
+    let out = new Uint8Array(Math.max(1024, sizeHint || src.length * 4)), op = 0;
+    let ip = 0, bb = 0, bc = 0;
+    const bit = () => { if (!bc) { if (ip >= src.length) throw new Error('inflate: EOF'); bb = src[ip++]; bc = 8; } const b = bb & 1; bb >>= 1; bc--; return b; };
+    const bits = n => { let v = 0; for (let i = 0; i < n; i++) v |= bit() << i; return v; };
+    const grow = n => { if (op + n <= out.length) return; let s = out.length * 2; while (s < op + n) s *= 2; const o = new Uint8Array(s); o.set(out); out = o; };
+    const sym = t => { let sum = 0, cur = 0, len = 0; do { cur = 2 * cur + bit(); len++; sum += t.count[len]; cur -= t.count[len]; } while (cur >= 0 && len < 16); return t.sym[sum + cur]; };
+    let final;
+    do {
+      final = bit();
+      const type = bits(2);
+      if (type === 0) {
+        bc = 0;
+        const len = src[ip] | (src[ip + 1] << 8); ip += 4;
+        grow(len); out.set(src.subarray(ip, ip + len), op); op += len; ip += len;
+        continue;
+      }
+      let lt, dt;
+      if (type === 1) { fixed(); lt = FIXL; dt = FIXD; }
+      else if (type === 2) {
+        const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+        const cl = new Uint8Array(19);
+        for (let i = 0; i < hclen; i++) cl[CLORD[i]] = bits(3);
+        const ct = tree(cl, 19);
+        const lens = new Uint8Array(hlit + hdist);
+        for (let i = 0; i < hlit + hdist;) {
+          const s = sym(ct);
+          if (s < 16) lens[i++] = s;
+          else if (s === 16) { const p = lens[i - 1]; for (let r = bits(2) + 3; r--;) lens[i++] = p; }
+          else if (s === 17) { for (let r = bits(3) + 3; r--;) lens[i++] = 0; }
+          else { for (let r = bits(7) + 11; r--;) lens[i++] = 0; }
+        }
+        lt = tree(lens.subarray(0, hlit), hlit);
+        dt = tree(lens.subarray(hlit), hdist);
+      } else throw new Error('inflate: bad block');
+      for (;;) {
+        const s = sym(lt);
+        if (s < 256) { grow(1); out[op++] = s; }
+        else if (s === 256) break;
+        else {
+          const li = s - 257, len = LBASE[li] + bits(LEXT[li]);
+          const di = sym(dt), dist = DBASE[di] + bits(DEXT[di]);
+          grow(len);
+          for (let k = 0; k < len; k++, op++) out[op] = out[op - dist];
+        }
+      }
+    } while (!final);
+    return out.subarray(0, op);
+  }
+  return { raw: inflateRaw, zlib: (src, hint) => inflateRaw(src.subarray(2), hint) };
+})();
+
+async function inflateRawAsync(data, size) {
+  if (typeof DecompressionStream !== 'undefined') {
+    try {
+      const s = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(s).arrayBuffer());
+    } catch (e) { /* fall through */ }
+  }
+  return Inflate.raw(data, size);
+}
+async function zlibCompress(data) {
+  const s = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Blob([await new Response(s).arrayBuffer()]);
+}
+
+/* =====================================================================
+   ZIP reader (with OPC interleaved pieces)
+   ===================================================================== */
+async function openZip(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('ZIP 形式ではありません（XPS ファイルではない可能性があります）');
+  let count = dv.getUint16(eocd + 10, true), cdOff = dv.getUint32(eocd + 16, true);
+  if (cdOff === 0xFFFFFFFF || count === 0xFFFF) { // zip64
+    const loc = eocd - 20;
+    if (loc >= 0 && dv.getUint32(loc, true) === 0x07064b50) {
+      const z64 = Number(dv.getBigUint64(loc + 8, true));
+      count = Number(dv.getBigUint64(z64 + 32, true));
+      cdOff = Number(dv.getBigUint64(z64 + 48, true));
+    }
+  }
+  const entries = new Map();
+  const dec = new TextDecoder('utf-8');
+  let p = cdOff;
+  for (let i = 0; i < count; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    let csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    let lho = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    // zip64 extra
+    let x = p + 46 + nlen; const xe = x + xlen;
+    while (x + 4 <= xe) {
+      const id = dv.getUint16(x, true), sz = dv.getUint16(x + 2, true);
+      if (id === 1) {
+        let q = x + 4;
+        if (usize === 0xFFFFFFFF) { usize = Number(dv.getBigUint64(q, true)); q += 8; }
+        if (csize === 0xFFFFFFFF) { csize = Number(dv.getBigUint64(q, true)); q += 8; }
+        if (lho === 0xFFFFFFFF) { lho = Number(dv.getBigUint64(q, true)); q += 8; }
+      }
+      x += 4 + sz;
+    }
+    p += 46 + nlen + xlen + clen;
+    if (name.endsWith('/')) continue;
+    entries.set(normPath(name), { name, method, csize, usize, lho });
+  }
+  async function read(e) {
+    const lnl = dv.getUint16(e.lho + 26, true), lxl = dv.getUint16(e.lho + 28, true);
+    const start = e.lho + 30 + lnl + lxl;
+    const data = u8.subarray(start, start + e.csize);
+    if (e.method === 0) return data;
+    if (e.method === 8) return inflateRawAsync(data, e.usize);
+    throw new Error('未対応の圧縮形式: ' + e.method);
+  }
+  // group interleaved pieces:  part/[0].piece, part/[1].last.piece
+  const parts = new Map();
+  const pieces = new Map();
+  for (const [k, e] of entries) {
+    const m = /^(.*)\/\[(\d+)\](\.last)?\.piece$/.exec(k);
+    if (m) { if (!pieces.has(m[1])) pieces.set(m[1], []); pieces.get(m[1]).push({ i: +m[2], e }); }
+    else parts.set(k, [e]);
+  }
+  for (const [k, arr] of pieces) parts.set(k, arr.sort((a, b) => a.i - b.i).map(x => x.e));
+  return {
+    has: k => parts.has(normPath(k)),
+    names: () => [...parts.keys()],
+    async get(k) {
+      const list = parts.get(normPath(k));
+      if (!list) return null;
+      if (list.length === 1) return read(list[0]);
+      const bufs = []; let n = 0;
+      for (const e of list) { const b = await read(e); bufs.push(b); n += b.length; }
+      const out = new Uint8Array(n); let o = 0;
+      for (const b of bufs) { out.set(b, o); o += b.length; }
+      return out;
+    }
+  };
+}
+
+/* =====================================================================
+   XPS package
+   ===================================================================== */
+class Package {
+  constructor(zip) { this.zip = zip; this.docBase = new WeakMap(); this.cache = new Map(); }
+  async bytes(path) { return this.zip.get(path); }
+  async xml(path) {
+    path = normPath(path);
+    if (this.cache.has(path)) return this.cache.get(path);
+    const b = await this.bytes(path);
+    if (!b) throw new Error('パーツが見つかりません: /' + path);
+    const doc = new DOMParser().parseFromString(decodeText(b).replace(/^﻿/, ''), 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length && !doc.documentElement) throw new Error('XML 解析エラー: /' + path);
+    this.docBase.set(doc, path);
+    this.cache.set(path, doc);
+    return doc;
+  }
+  baseOf(el) { return this.docBase.get(el.ownerDocument) || ''; }
+  async rels(path) {
+    path = normPath(path);
+    const i = path.lastIndexOf('/');
+    const rp = (i >= 0 ? path.slice(0, i + 1) : '') + '_rels/' + path.slice(i + 1) + '.rels';
+    if (!this.zip.has(rp)) return [];
+    const doc = await this.xml(rp);
+    return [...doc.getElementsByTagNameNS('*', 'Relationship')].map(r => ({
+      type: r.getAttribute('Type') || '',
+      target: resolvePart(path || 'x', r.getAttribute('Target') || '').path,
+    }));
+  }
+  async pages() {
+    let fdseq = null;
+    for (const r of await this.rels('')) if (/\/fixedrepresentation$/i.test(r.type)) { fdseq = r.target; break; }
+    if (!fdseq) fdseq = this.zip.names().find(n => /\.fdseq$/.test(n));
+    const out = [];
+    const addDoc = async fdPath => {
+      const fd = await this.xml(fdPath);
+      for (const pc of fd.getElementsByTagNameNS('*', 'PageContent')) {
+        const src = pc.getAttribute('Source');
+        if (src) out.push({ path: resolvePart(fdPath, src).path, w: num(pc.getAttribute('Width')), h: num(pc.getAttribute('Height')) });
+      }
+    };
+    if (fdseq && this.zip.has(fdseq)) {
+      const seq = await this.xml(fdseq);
+      for (const dr of seq.getElementsByTagNameNS('*', 'DocumentReference')) {
+        const src = dr.getAttribute('Source');
+        if (src) await addDoc(resolvePart(fdseq, src).path);
+      }
+    } else {
+      const fds = this.zip.names().filter(n => /\.fdoc$/.test(n)).sort();
+      for (const f of fds) await addDoc(f);
+      if (!out.length) for (const n of this.zip.names().filter(n => /\.fpage$/.test(n)).sort(natCmp)) out.push({ path: n });
+    }
+    if (!out.length) throw new Error('ページが見つかりません');
+    return out;
+  }
+}
+function natCmp(a, b) { return a.localeCompare(b, undefined, { numeric: true }); }
+
+/* =====================================================================
+   Fonts (TrueType glyf + CFF)
+   ===================================================================== */
+function deobfuscate(u8, path) {
+  const fname = path.split('/').pop().replace(/\.[^.]*$/, '');
+  const hex = fname.replace(/[^0-9a-f]/gi, '');
+  if (hex.length !== 32) return u8;
+  const key = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) key[i] = parseInt(hex.substr(i * 2, 2), 16);
+  const out = new Uint8Array(u8);
+  for (let i = 0; i < 16; i++) { out[i] ^= key[15 - i]; out[i + 16] ^= key[15 - i]; }
+  return out;
+}
+function isSfnt(u8) {
+  const t = (u8[0] << 24 | u8[1] << 16 | u8[2] << 8 | u8[3]) >>> 0;
+  return t === 0x00010000 || t === 0x4F54544F || t === 0x74727565 || t === 0x74746366;
+}
+
+class Font {
+  constructor(u8, index = 0) {
+    this.u8 = u8;
+    const dv = this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let off = 0;
+    if (dv.getUint32(0) === 0x74746366) { // ttcf
+      const n = dv.getUint32(8);
+      off = dv.getUint32(12 + 4 * clamp(index, 0, n - 1));
+    }
+    const nt = dv.getUint16(off + 4);
+    this.t = {};
+    for (let i = 0; i < nt; i++) {
+      const r = off + 12 + 16 * i;
+      const tag = String.fromCharCode(u8[r], u8[r + 1], u8[r + 2], u8[r + 3]);
+      this.t[tag] = { o: dv.getUint32(r + 8), l: dv.getUint32(r + 12) };
+    }
+    const head = this.t.head.o;
+    this.upem = dv.getUint16(head + 18) || 1000;
+    this.locFmt = dv.getInt16(head + 50);
+    this.numGlyphs = this.t.maxp ? dv.getUint16(this.t.maxp.o + 4) : 65535;
+    this.nhm = this.t.hhea ? dv.getUint16(this.t.hhea.o + 34) : 0;
+    this.paths = new Map();
+    this.cmapCache = new Map();
+    this.initCmap();
+    if (this.t['CFF ']) this.cff = new CFF(u8, this.t['CFF '].o);
+  }
+  adv(g) {
+    if (!this.t.hmtx || !this.nhm) return this.upem / 2;
+    const i = g < this.nhm ? g : this.nhm - 1;
+    return this.dv.getUint16(this.t.hmtx.o + 4 * i);
+  }
+  initCmap() {
+    const c = this.t.cmap; if (!c) return;
+    const dv = this.dv, n = dv.getUint16(c.o + 2);
+    const subs = [];
+    for (let i = 0; i < n; i++) {
+      const pid = dv.getUint16(c.o + 4 + 8 * i), eid = dv.getUint16(c.o + 6 + 8 * i), so = c.o + dv.getUint32(c.o + 8 + 8 * i);
+      subs.push({ pid, eid, so, fmt: dv.getUint16(so) });
+    }
+    const score = s => {
+      if (![0, 4, 6, 12].includes(s.fmt)) return -1;
+      if (s.pid === 3 && s.eid === 10) return 10;
+      if (s.pid === 0 && s.fmt === 12) return 9;
+      if (s.pid === 3 && s.eid === 1) return 8;
+      if (s.pid === 0) return 7;
+      if (s.pid === 3 && s.eid === 0) return 6;
+      if (s.pid === 1) return 2;
+      return 1;
+    };
+    subs.sort((a, b) => score(b) - score(a));
+    if (subs.length && score(subs[0]) >= 0) { this.cm = subs[0]; this.symbol = subs[0].pid === 3 && subs[0].eid === 0; }
+  }
+  lookup(c) {
+    const s = this.cm; if (!s) return 0;
+    const dv = this.dv, o = s.so;
+    switch (s.fmt) {
+      case 0: return c < 256 ? this.u8[o + 6 + c] : 0;
+      case 6: { const f = dv.getUint16(o + 6), n = dv.getUint16(o + 8); return c >= f && c < f + n ? dv.getUint16(o + 10 + 2 * (c - f)) : 0; }
+      case 4: {
+        if (c > 0xFFFF) return 0;
+        const sx2 = dv.getUint16(o + 6), ends = o + 14, starts = ends + sx2 + 2, deltas = starts + sx2, ros = deltas + sx2;
+        let lo = 0, hi = sx2 / 2 - 1;
+        while (lo <= hi) {
+          const m = (lo + hi) >> 1, e = dv.getUint16(ends + 2 * m);
+          if (c > e) { lo = m + 1; continue; }
+          const st = dv.getUint16(starts + 2 * m);
+          if (c < st) { hi = m - 1; continue; }
+          const d = dv.getUint16(deltas + 2 * m), ro = dv.getUint16(ros + 2 * m);
+          if (!ro) return (c + d) & 0xFFFF;
+          const ga = ros + 2 * m + ro + 2 * (c - st);
+          if (ga + 2 > this.u8.length) return 0;
+          const g = dv.getUint16(ga);
+          return g ? (g + d) & 0xFFFF : 0;
+        }
+        return 0;
+      }
+      case 12: {
+        const n = dv.getUint32(o + 12);
+        let lo = 0, hi = n - 1;
+        while (lo <= hi) {
+          const m = (lo + hi) >> 1, r = o + 16 + 12 * m;
+          const st = dv.getUint32(r), en = dv.getUint32(r + 4);
+          if (c < st) hi = m - 1; else if (c > en) lo = m + 1; else return dv.getUint32(r + 8) + (c - st);
+        }
+        return 0;
+      }
+    }
+    return 0;
+  }
+  gid(c) {
+    if (c < 0) return 0;
+    if (this.cmapCache.has(c)) return this.cmapCache.get(c);
+    let g = this.lookup(c);
+    if (!g && this.symbol) g = this.lookup((c & 0xFF) | 0xF000) || this.lookup(c & 0xFF);
+    if (!g && c >= 0xF000 && c <= 0xF0FF) g = this.lookup(c - 0xF000);
+    this.cmapCache.set(c, g);
+    return g;
+  }
+  path(g) {
+    if (this.paths.has(g)) return this.paths.get(g);
+    let p = null;
+    try {
+      if (this.cff) p = this.cff.glyph(g);
+      else if (this.t.glyf && this.t.loca) p = contoursToPath(this.ttContours(g, 0));
+    } catch (e) { console.warn('glyph', g, e); }
+    this.paths.set(g, p);
+    return p;
+  }
+  loca(g) {
+    const l = this.t.loca.o, dv = this.dv;
+    return this.locFmt ? dv.getUint32(l + 4 * g) : dv.getUint16(l + 2 * g) * 2;
+  }
+  ttContours(g, depth) {
+    if (g >= this.numGlyphs || depth > 8) return [];
+    const dv = this.dv, u8 = this.u8;
+    const a = this.loca(g), b = this.loca(g + 1);
+    if (b <= a) return [];
+    let p = this.t.glyf.o + a;
+    const nc = dv.getInt16(p); p += 10;
+    if (nc >= 0) {
+      const ends = [];
+      for (let i = 0; i < nc; i++) ends.push(dv.getUint16(p + 2 * i));
+      p += 2 * nc;
+      const np = nc ? ends[nc - 1] + 1 : 0;
+      p += 2 + dv.getUint16(p);
+      const fl = new Uint8Array(np);
+      for (let i = 0; i < np;) { const f = u8[p++]; fl[i++] = f; if (f & 8) { let r = u8[p++]; while (r-- > 0 && i < np) fl[i++] = f; } }
+      const xs = new Int32Array(np), ys = new Int32Array(np);
+      let v = 0;
+      for (let i = 0; i < np; i++) { const f = fl[i]; if (f & 2) { const d = u8[p++]; v += f & 16 ? d : -d; } else if (!(f & 16)) { v += dv.getInt16(p); p += 2; } xs[i] = v; }
+      v = 0;
+      for (let i = 0; i < np; i++) { const f = fl[i]; if (f & 4) { const d = u8[p++]; v += f & 32 ? d : -d; } else if (!(f & 32)) { v += dv.getInt16(p); p += 2; } ys[i] = v; }
+      const out = []; let s = 0;
+      for (const e of ends) { const c = []; for (let i = s; i <= e; i++) c.push({ x: xs[i], y: ys[i], on: fl[i] & 1 }); out.push(c); s = e + 1; }
+      return out;
+    }
+    const out = [];
+    let flags;
+    const f2 = q => dv.getInt16(q) / 16384;
+    do {
+      flags = dv.getUint16(p); const gi = dv.getUint16(p + 2); p += 4;
+      let a1, a2;
+      if (flags & 1) { a1 = dv.getInt16(p); a2 = dv.getInt16(p + 2); p += 4; } else { a1 = dv.getInt8(p); a2 = dv.getInt8(p + 1); p += 2; }
+      let ma = 1, mb = 0, mc = 0, md = 1;
+      if (flags & 8) { ma = md = f2(p); p += 2; }
+      else if (flags & 0x40) { ma = f2(p); md = f2(p + 2); p += 4; }
+      else if (flags & 0x80) { ma = f2(p); mb = f2(p + 2); mc = f2(p + 4); md = f2(p + 6); p += 8; }
+      const dx = flags & 2 ? a1 : 0, dy = flags & 2 ? a2 : 0;
+      for (const c of this.ttContours(gi, depth + 1)) out.push(c.map(q => ({ x: ma * q.x + mc * q.y + dx, y: mb * q.x + md * q.y + dy, on: q.on })));
+    } while (flags & 0x20);
+    return out;
+  }
+}
+function contoursToPath(contours) {
+  const P = new Path2D();
+  for (const pts of contours) {
+    const n = pts.length; if (!n) continue;
+    let start, seq;
+    if (pts[0].on) { start = pts[0]; seq = pts.slice(1); }
+    else if (pts[n - 1].on) { start = pts[n - 1]; seq = pts.slice(0, n - 1); }
+    else { start = { x: (pts[0].x + pts[n - 1].x) / 2, y: (pts[0].y + pts[n - 1].y) / 2 }; seq = pts; }
+    P.moveTo(start.x, start.y);
+    let c = null;
+    for (const q of seq) {
+      if (q.on) { if (c) P.quadraticCurveTo(c.x, c.y, q.x, q.y); else P.lineTo(q.x, q.y); c = null; }
+      else { if (c) P.quadraticCurveTo(c.x, c.y, (c.x + q.x) / 2, (c.y + q.y) / 2); c = q; }
+    }
+    if (c) P.quadraticCurveTo(c.x, c.y, start.x, start.y);
+    P.closePath();
+  }
+  return P;
+}
+
+class CFF {
+  constructor(u8, off) {
+    this.u8 = u8; this.off = off;
+    let p = off + u8[off + 2];
+    const names = this.index(p); p = names.end;
+    const tops = this.index(p); p = tops.end;
+    const strs = this.index(p); p = strs.end;
+    this.gsubrs = this.index(p); this.gbias = CFF.bias(this.gsubrs.count);
+    const top = this.dict(...tops.range(0));
+    this.cs = this.index(off + top[17][0]);
+    if (top[1230] && top[1236]) {
+      const fda = this.index(off + top[1236][0]);
+      this.fds = [];
+      for (let i = 0; i < fda.count; i++) this.fds.push(this.priv(this.dict(...fda.range(i))));
+      this.fdsel = this.fdSelect(off + top[1237][0], this.cs.count);
+    } else { this.fds = [this.priv(top)]; this.fdsel = null; }
+  }
+  static bias(n) { return n < 1240 ? 107 : n < 33900 ? 1131 : 32768; }
+  index(p) {
+    const u8 = this.u8, count = u8[p] << 8 | u8[p + 1];
+    if (!count) return { count: 0, end: p + 2, range: () => [0, 0] };
+    const os = u8[p + 2];
+    const rd = q => { let v = 0; for (let i = 0; i < os; i++) v = v * 256 + u8[q + i]; return v; };
+    const ob = p + 3, data = ob + (count + 1) * os - 1;
+    return { count, end: data + rd(ob + count * os), range: i => [data + rd(ob + i * os), data + rd(ob + (i + 1) * os)] };
+  }
+  dict(s, e) {
+    const u8 = this.u8, d = {}; let ops = [];
+    for (let i = s; i < e;) {
+      const b = u8[i++];
+      if (b <= 21) { let op = b; if (b === 12) op = 1200 + u8[i++]; d[op] = ops; ops = []; }
+      else if (b === 28) { ops.push((u8[i] << 24 | u8[i + 1] << 16) >> 16); i += 2; }
+      else if (b === 29) { ops.push(u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]); i += 4; }
+      else if (b === 30) { let str = ''; const tbl = '0123456789.EE?-'; outer: for (;;) { const x = u8[i++]; for (const nb of [x >> 4, x & 15]) { if (nb === 15) break outer; str += nb === 12 ? 'E-' : tbl[nb]; } } ops.push(parseFloat(str)); }
+      else if (b >= 32 && b <= 246) ops.push(b - 139);
+      else if (b >= 247 && b <= 250) ops.push((b - 247) * 256 + u8[i++] + 108);
+      else if (b >= 251 && b <= 254) ops.push(-(b - 251) * 256 - u8[i++] - 108);
+    }
+    return d;
+  }
+  priv(d) {
+    if (!d[18]) return { subrs: null, bias: 0 };
+    const [size, o] = d[18];
+    const pd = this.dict(this.off + o, this.off + o + size);
+    const subrs = pd[19] ? this.index(this.off + o + pd[19][0]) : null;
+    return { subrs, bias: subrs ? CFF.bias(subrs.count) : 0 };
+  }
+  fdSelect(p, n) {
+    const u8 = this.u8, fmt = u8[p], out = new Uint8Array(n);
+    if (fmt === 0) for (let i = 0; i < n; i++) out[i] = u8[p + 1 + i];
+    else if (fmt === 3) {
+      const nr = u8[p + 1] << 8 | u8[p + 2];
+      for (let r = 0; r < nr; r++) {
+        const q = p + 3 + r * 3, first = u8[q] << 8 | u8[q + 1], fd = u8[q + 2], next = u8[q + 3] << 8 | u8[q + 4];
+        for (let g = first; g < next && g < n; g++) out[g] = fd;
+      }
+    }
+    return out;
+  }
+  glyph(gid) {
+    if (gid >= this.cs.count) return null;
+    const u8 = this.u8, fd = this.fds[this.fdsel ? this.fdsel[gid] : 0] || this.fds[0];
+    const P = new Path2D();
+    let x = 0, y = 0, open = false, nStems = 0, haveW = false;
+    const st = [];
+    const move = (dx, dy) => { if (open) P.closePath(); x += dx; y += dy; P.moveTo(x, y); open = true; };
+    const line = (dx, dy) => { x += dx; y += dy; P.lineTo(x, y); };
+    const curve = (a, b, c, d, e, f) => { const x1 = x + a, y1 = y + b, x2 = x1 + c, y2 = y1 + d; x = x2 + e; y = y2 + f; P.bezierCurveTo(x1, y1, x2, y2, x, y); };
+    const stems = () => { if (st.length % 2 && !haveW) st.shift(); haveW = true; nStems += st.length >> 1; st.length = 0; };
+    const exec = (s, e, depth) => {
+      if (depth > 10) return true;
+      for (let i = s; i < e;) {
+        const b = u8[i++];
+        if (b >= 32 || b === 28) {
+          if (b === 28) { st.push((u8[i] << 24 | u8[i + 1] << 16) >> 16); i += 2; }
+          else if (b <= 246) st.push(b - 139);
+          else if (b <= 250) st.push((b - 247) * 256 + u8[i++] + 108);
+          else if (b <= 254) st.push(-(b - 251) * 256 - u8[i++] - 108);
+          else { st.push((u8[i] << 24 | u8[i + 1] << 16 | u8[i + 2] << 8 | u8[i + 3]) / 65536); i += 4; }
+          continue;
+        }
+        let j = 0;
+        switch (b) {
+          case 1: case 3: case 18: case 23: stems(); break;
+          case 19: case 20: stems(); i += (nStems + 7) >> 3; break;
+          case 21: if (st.length > 2 && !haveW) st.shift(); haveW = true; move(st[0], st[1]); st.length = 0; break;
+          case 22: if (st.length > 1 && !haveW) st.shift(); haveW = true; move(st[0], 0); st.length = 0; break;
+          case 4: if (st.length > 1 && !haveW) st.shift(); haveW = true; move(0, st[0]); st.length = 0; break;
+          case 5: for (; j + 1 < st.length; j += 2) line(st[j], st[j + 1]); st.length = 0; break;
+          case 6: case 7: { let h = b === 6; for (; j < st.length; j++) { h ? line(st[j], 0) : line(0, st[j]); h = !h; } st.length = 0; break; }
+          case 8: for (; j + 5 < st.length; j += 6) curve(st[j], st[j + 1], st[j + 2], st[j + 3], st[j + 4], st[j + 5]); st.length = 0; break;
+          case 24: for (; j + 6 <= st.length - 2; j += 6) curve(st[j], st[j + 1], st[j + 2], st[j + 3], st[j + 4], st[j + 5]); line(st[j], st[j + 1]); st.length = 0; break;
+          case 25: for (; j + 2 <= st.length - 6; j += 2) line(st[j], st[j + 1]); curve(st[j], st[j + 1], st[j + 2], st[j + 3], st[j + 4], st[j + 5]); st.length = 0; break;
+          case 26: { let d1 = 0; if (st.length % 4 === 1) { d1 = st[0]; j = 1; } for (; j + 3 < st.length; j += 4) { curve(d1, st[j], st[j + 1], st[j + 2], 0, st[j + 3]); d1 = 0; } st.length = 0; break; }
+          case 27: { let d1 = 0; if (st.length % 4 === 1) { d1 = st[0]; j = 1; } for (; j + 3 < st.length; j += 4) { curve(st[j], d1, st[j + 1], st[j + 2], st[j + 3], 0); d1 = 0; } st.length = 0; break; }
+          case 30: case 31: {
+            let h = b === 31;
+            while (j + 3 < st.length) {
+              const last = st.length - j === 5;
+              if (h) curve(st[j], 0, st[j + 1], st[j + 2], last ? st[j + 4] : 0, st[j + 3]);
+              else curve(0, st[j], st[j + 1], st[j + 2], st[j + 3], last ? st[j + 4] : 0);
+              j += 4; h = !h;
+              if (last) break;
+            }
+            st.length = 0; break;
+          }
+          case 10: case 29: {
+            const local = b === 10;
+            const idx = st.pop() + (local ? fd.bias : this.gbias);
+            const ix = local ? fd.subrs : this.gsubrs;
+            if (ix && idx >= 0 && idx < ix.count) { const [a, z] = ix.range(idx); if (exec(a, z, depth + 1)) return true; }
+            break;
+          }
+          case 11: return false;
+          case 14: if (open) P.closePath(); open = false; return true;
+          case 12: {
+            const b2 = u8[i++], s = st;
+            if (b2 === 35) { curve(s[0], s[1], s[2], s[3], s[4], s[5]); curve(s[6], s[7], s[8], s[9], s[10], s[11]); }
+            else if (b2 === 34) { curve(s[0], 0, s[1], s[2], s[3], 0); curve(s[4], 0, s[5], -s[2], s[6], 0); }
+            else if (b2 === 36) { curve(s[0], s[1], s[2], s[3], s[4], 0); curve(s[5], 0, s[6], s[7], s[8], -(s[1] + s[3] + s[7])); }
+            else if (b2 === 37) {
+              const dx = s[0] + s[2] + s[4] + s[6] + s[8], dy = s[1] + s[3] + s[5] + s[7] + s[9];
+              curve(s[0], s[1], s[2], s[3], s[4], s[5]);
+              if (Math.abs(dx) > Math.abs(dy)) curve(s[6], s[7], s[8], s[9], s[10], -dy); else curve(s[6], s[7], s[8], s[9], -dx, s[10]);
+            }
+            st.length = 0; break;
+          }
+          default: st.length = 0;
+        }
+      }
+      return false;
+    };
+    const [a, z] = this.cs.range(gid);
+    exec(a, z, 0);
+    if (open) P.closePath();
+    return P;
+  }
+}
+
+/* =====================================================================
+   Images (JPEG / PNG / TIFF)
+   ===================================================================== */
+function jpegDpi(u8) {
+  let p = 2;
+  while (p + 4 < u8.length && u8[p] === 0xFF) {
+    const m = u8[p + 1], len = u8[p + 2] << 8 | u8[p + 3];
+    if (m === 0xE0 && u8[p + 4] === 0x4A && u8[p + 5] === 0x46) {
+      const unit = u8[p + 11], x = u8[p + 12] << 8 | u8[p + 13], y = u8[p + 14] << 8 | u8[p + 15];
+      if (x && y && unit === 1) return [x, y];
+      if (x && y && unit === 2) return [x * 2.54, y * 2.54];
+      return null;
+    }
+    if (m === 0xDA) break;
+    p += 2 + len;
+  }
+  return null;
+}
+function pngDpi(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  for (let p = 8; p + 8 < u8.length;) {
+    const len = dv.getUint32(p), type = dv.getUint32(p + 4);
+    if (type === 0x70485973 && u8[p + 16] === 1) return [dv.getUint32(p + 8) * 0.0254, dv.getUint32(p + 12) * 0.0254];
+    if (type === 0x49444154) break;
+    p += 12 + len;
+  }
+  return null;
+}
+function decodeTiff(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const le = u8[0] === 0x49;
+  const u16 = p => dv.getUint16(p, le), u32 = p => dv.getUint32(p, le);
+  const ifd = u32(4), n = u16(ifd), tags = {};
+  const SZ = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 };
+  for (let i = 0; i < n; i++) {
+    const e = ifd + 2 + 12 * i, tag = u16(e), type = u16(e + 2), cnt = u32(e + 4);
+    const sz = (SZ[type] || 1) * cnt;
+    const vp = sz <= 4 ? e + 8 : u32(e + 8);
+    const vals = [];
+    for (let k = 0; k < Math.min(cnt, 1 << 20); k++) {
+      if (type === 3) vals.push(u16(vp + 2 * k));
+      else if (type === 4) vals.push(u32(vp + 4 * k));
+      else if (type === 5) vals.push(u32(vp + 8 * k) / (u32(vp + 8 * k + 4) || 1));
+      else vals.push(u8[vp + k]);
+    }
+    tags[tag] = vals;
+  }
+  const g = (t, d) => tags[t] ? tags[t][0] : d;
+  const w = g(256), h = g(257), comp = g(259, 1), photo = g(262, 1), spp = g(277, 1), bps = g(258, 1), pred = g(317, 1), planar = g(284, 1);
+  if (![1, 5, 8, 32946, 32773].includes(comp)) throw new Error('未対応の TIFF 圧縮 (' + comp + ')');
+  if (planar !== 1 && spp > 1) throw new Error('未対応の TIFF（プレーナ形式）');
+  const tiled = !!tags[324];
+  const tw = tiled ? g(322) : w, th = tiled ? g(323) : g(278, h);
+  const offs = tags[tiled ? 324 : 273], cnts = tags[tiled ? 325 : 279];
+  const rowBytes = Math.ceil(tw * spp * bps / 8);
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  const cmap = tags[320];
+  const tilesX = tiled ? Math.ceil(w / tw) : 1;
+  for (let s = 0; s < offs.length; s++) {
+    let data = u8.subarray(offs[s], offs[s] + cnts[s]);
+    const expect = rowBytes * th;
+    if (comp === 5) data = lzwDecode(data, expect);
+    else if (comp === 8 || comp === 32946) data = Inflate.zlib(data, expect);
+    else if (comp === 32773) data = packbits(data, expect);
+    if (pred === 2 && bps === 8) for (let r = 0; r < th; r++) { const b = r * rowBytes; for (let i = spp; i < rowBytes; i++) data[b + i] = (data[b + i] + data[b + i - spp]) & 255; }
+    const x0 = tiled ? (s % tilesX) * tw : 0, y0 = tiled ? Math.floor(s / tilesX) * th : s * th;
+    for (let r = 0; r < th; r++) {
+      const y = y0 + r; if (y >= h) break;
+      for (let c = 0; c < tw; c++) {
+        const x = x0 + c; if (x >= w) break;
+        const sample = k => {
+          if (bps === 8) return data[r * rowBytes + c * spp + k];
+          if (bps === 16) { const q = r * rowBytes + (c * spp + k) * 2; return data[q + (le ? 1 : 0)]; }
+          const bit = (c * spp + k) * bps, byte = data[r * rowBytes + (bit >> 3)];
+          const v = (byte >> (8 - bps - (bit & 7))) & ((1 << bps) - 1);
+          return photo === 3 ? v : Math.round(v * 255 / ((1 << bps) - 1));
+        };
+        const o = (y * w + x) * 4;
+        let R, G, B, A = 255;
+        if (photo === 0 || photo === 1) { let v = sample(0); if (photo === 0) v = 255 - v; R = G = B = v; if (spp > 1) A = sample(1); }
+        else if (photo === 2) { R = sample(0); G = sample(1); B = sample(2); if (spp > 3) A = sample(3); }
+        else if (photo === 3 && cmap) { const v = sample(0), m = 1 << bps; R = cmap[v] >> 8; G = cmap[m + v] >> 8; B = cmap[2 * m + v] >> 8; }
+        else if (photo === 5) { const C = sample(0), Mg = sample(1), Y = sample(2), K = sample(3); R = (255 - C) * (255 - K) / 255; G = (255 - Mg) * (255 - K) / 255; B = (255 - Y) * (255 - K) / 255; }
+        else throw new Error('未対応の TIFF 色形式');
+        rgba[o] = R; rgba[o + 1] = G; rgba[o + 2] = B; rgba[o + 3] = A;
+      }
+    }
+  }
+  const unit = g(296, 2), xr = g(282, 0), yr = g(283, 0);
+  let dpi = null;
+  if (xr && yr) dpi = unit === 3 ? [xr * 2.54, yr * 2.54] : unit === 2 ? [xr, yr] : null;
+  return { w, h, rgba, dpi };
+}
+function lzwDecode(src, expect) {
+  const out = new Uint8Array(expect); let op = 0;
+  let dict = [], bitPos = 0, size = 9, prev = null;
+  const reset = () => { dict = []; for (let i = 0; i < 256; i++) dict.push(Uint8Array.of(i)); dict.push(null, null); size = 9; };
+  reset();
+  const total = src.length * 8;
+  while (bitPos + size <= total && op < expect) {
+    let code = 0;
+    for (let i = 0; i < size; i++) { const b = bitPos + i; code = (code << 1) | ((src[b >> 3] >> (7 - (b & 7))) & 1); }
+    bitPos += size;
+    if (code === 256) { reset(); prev = null; continue; }
+    if (code === 257) break;
+    let entry;
+    if (code < dict.length && dict[code]) entry = dict[code];
+    else if (prev) { entry = new Uint8Array(prev.length + 1); entry.set(prev); entry[prev.length] = prev[0]; }
+    else break;
+    out.set(entry.subarray(0, Math.min(entry.length, expect - op)), op); op += entry.length;
+    if (prev) { const ne = new Uint8Array(prev.length + 1); ne.set(prev); ne[prev.length] = entry[0]; dict.push(ne); }
+    prev = entry;
+    if (dict.length + 1 >= (1 << size) && size < 12) size++;
+  }
+  return out;
+}
+function packbits(src, expect) {
+  const out = new Uint8Array(expect); let op = 0;
+  for (let i = 0; i < src.length && op < expect;) {
+    const n = (src[i++] << 24) >> 24;
+    if (n >= 0) { for (let k = 0; k <= n && op < expect; k++) out[op++] = src[i++]; }
+    else if (n !== -128) { const v = src[i++]; for (let k = 0; k < 1 - n && op < expect; k++) out[op++] = v; }
+  }
+  return out;
+}
+async function loadImage(u8) {
+  let bmp, w, h, dpi = null;
+  if (u8[0] === 0xFF && u8[1] === 0xD8) {
+    bmp = await createImageBitmap(new Blob([u8], { type: 'image/jpeg' }), { imageOrientation: 'none' }).catch(() => createImageBitmap(new Blob([u8], { type: 'image/jpeg' })));
+    dpi = jpegDpi(u8);
+  } else if (u8[0] === 0x89 && u8[1] === 0x50) {
+    bmp = await createImageBitmap(new Blob([u8], { type: 'image/png' }));
+    dpi = pngDpi(u8);
+  } else if ((u8[0] === 0x49 && u8[1] === 0x49 && u8[2] === 0x2A) || (u8[0] === 0x4D && u8[1] === 0x4D && u8[3] === 0x2A)) {
+    const t = decodeTiff(u8);
+    bmp = await createImageBitmap(new ImageData(t.rgba, t.w, t.h));
+    dpi = t.dpi;
+  } else if (u8[0] === 0x49 && u8[1] === 0x49 && u8[2] === 0xBC) {
+    throw new Error('HD Photo (JPEG XR) 画像は未対応');
+  } else {
+    bmp = await createImageBitmap(new Blob([u8]));
+  }
+  w = bmp.width; h = bmp.height;
+  if (!dpi || !(dpi[0] > 1) || !(dpi[1] > 1)) dpi = [96, 96];
+  return { bmp, w, h, dpiX: dpi[0], dpiY: dpi[1] };
+}
+
+/* =====================================================================
+   Colors / geometry
+   ===================================================================== */
+function parseColor(s) {
+  if (!s) return null;
+  s = s.trim();
+  const lin = v => { v = clamp(v, 0, 1); return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); };
+  if (s[0] === '#') {
+    const h = s.slice(1);
+    const x = i => parseInt(h.substr(i, 2), 16);
+    if (h.length === 8) return { a: x(0) / 255, r: x(2), g: x(4), b: x(6) };
+    if (h.length === 6) return { a: 1, r: x(0), g: x(2), b: x(4) };
+    return null;
+  }
+  if (/^sc#/i.test(s)) {
+    const v = s.slice(3).split(/[\s,]+/).filter(Boolean).map(Number);
+    if (v.length === 4) return { a: clamp(v[0], 0, 1), r: lin(v[1]), g: lin(v[2]), b: lin(v[3]) };
+    if (v.length === 3) return { a: 1, r: lin(v[0]), g: lin(v[1]), b: lin(v[2]) };
+    return null;
+  }
+  if (/^ContextColor/i.test(s)) {
+    const m = /^ContextColor\s+\S+\s+(.*)$/i.exec(s); if (!m) return null;
+    const v = m[1].split(/[\s,]+/).filter(Boolean).map(Number);
+    const a = clamp(v[0], 0, 1), c = v.slice(1).map(q => clamp(q, 0, 1));
+    if (c.length === 1) return { a, r: c[0] * 255, g: c[0] * 255, b: c[0] * 255 };
+    if (c.length === 3) return { a, r: c[0] * 255, g: c[1] * 255, b: c[2] * 255 };
+    if (c.length >= 4) { const k = 1 - c[3]; return { a, r: 255 * (1 - c[0]) * k, g: 255 * (1 - c[1]) * k, b: 255 * (1 - c[2]) * k }; }
+    return null;
+  }
+  return null;
+}
+const css = c => `rgba(${c.r | 0},${c.g | 0},${c.b | 0},${c.a})`;
+
+function arcTo(P, x1, y1, rx, ry, phiDeg, fa, fs, x2, y2) {
+  if (x1 === x2 && y1 === y2) return;
+  rx = Math.abs(rx); ry = Math.abs(ry);
+  if (!rx || !ry) { P.lineTo(x2, y2); return; }
+  const phi = phiDeg * Math.PI / 180, c = Math.cos(phi), s = Math.sin(phi);
+  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const x1p = c * dx + s * dy, y1p = -s * dx + c * dy;
+  const lam = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry);
+  if (lam > 1) { const k = Math.sqrt(lam); rx *= k; ry *= k; }
+  const num_ = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+  const den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+  let co = den ? Math.sqrt(Math.max(0, num_ / den)) : 0;
+  if (!!fa === !!fs) co = -co;
+  const cxp = co * rx * y1p / ry, cyp = -co * ry * x1p / rx;
+  const cx = c * cxp - s * cyp + (x1 + x2) / 2, cy = s * cxp + c * cyp + (y1 + y2) / 2;
+  const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const t1 = ang(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+  let dt = ang((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+  if (!fs && dt > 0) dt -= 2 * Math.PI; else if (fs && dt < 0) dt += 2 * Math.PI;
+  P.ellipse(cx, cy, rx, ry, phi, t1, t1 + dt, !fs);
+}
+
+// Abbreviated geometry syntax → Path2D
+function parseMini(str) {
+  const P = new Path2D();
+  const tok = str.match(/[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+  let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, lc = null, rule = 'evenodd', started = false;
+  const isNum = () => i < tok.length && !/^[A-Za-z]$/.test(tok[i]);
+  const n = () => +tok[i++];
+  while (i < tok.length) {
+    if (!isNum()) { cmd = tok[i++]; if (cmd === 'F' || cmd === 'f') { rule = n() === 1 ? 'nonzero' : 'evenodd'; continue; } }
+    else if (!cmd) { i++; continue; }
+    const rel = cmd === cmd.toLowerCase() && cmd !== 'z';
+    const ox = rel ? x : 0, oy = rel ? y : 0;
+    switch (cmd.toUpperCase()) {
+      case 'M': x = ox + n(); y = oy + n(); P.moveTo(x, y); sx = x; sy = y; started = true; lc = null; cmd = rel ? 'l' : 'L'; break;
+      case 'L': x = ox + n(); y = oy + n(); if (!started) { P.moveTo(0, 0); started = true; } P.lineTo(x, y); lc = null; break;
+      case 'H': x = ox + n(); P.lineTo(x, y); lc = null; break;
+      case 'V': y = oy + n(); P.lineTo(x, y); lc = null; break;
+      case 'C': { const a = ox + n(), b = oy + n(), c = ox + n(), d = oy + n(); x = ox + n(); y = oy + n(); P.bezierCurveTo(a, b, c, d, x, y); lc = [c, d]; break; }
+      case 'S': { const a = lc ? 2 * x - lc[0] : x, b = lc ? 2 * y - lc[1] : y; const c = ox + n(), d = oy + n(); x = ox + n(); y = oy + n(); P.bezierCurveTo(a, b, c, d, x, y); lc = [c, d]; break; }
+      case 'Q': { const a = ox + n(), b = oy + n(); x = ox + n(); y = oy + n(); P.quadraticCurveTo(a, b, x, y); lc = null; break; }
+      case 'A': { const rx = n(), ry = n(), r = n(), la = n(), sw = n(); const nx = ox + n(), ny = oy + n(); arcTo(P, x, y, rx, ry, r, la, sw, nx, ny); x = nx; y = ny; lc = null; break; }
+      case 'Z': P.closePath(); x = sx; y = sy; lc = null; cmd = ''; break;
+      default: i++;
+    }
+    if (tok[i - 1] === undefined) break;
+  }
+  return { fill: P, stroke: P, rule };
+}
+
+/* =====================================================================
+   Renderer
+   ===================================================================== */
+const ELEMENTS = new Set(['Canvas', 'Path', 'Glyphs']);
+class Renderer {
+  constructor(pkg, env) { this.pkg = pkg; this.env = env; this.textSink = env.textSink || null; }
+  // ---- resources & properties ----
+  scopeFor(el, parent) {
+    const rc = this.child(el, 'Resources');
+    if (!rc) return parent;
+    const map = new Map();
+    for (const rd of rc.children) {
+      if (rd.localName !== 'ResourceDictionary') continue;
+      const src = rd.getAttribute('Source');
+      let items = [...rd.children];
+      if (src) { const d = this.env.remote.get(resolvePart(this.pkg.baseOf(rd), src).path); if (d) items = [...d.documentElement.children]; }
+      for (const it of items) { const k = keyOf(it); if (k != null) map.set(k, it); }
+    }
+    return { map, parent };
+  }
+  lookup(scope, k) { for (let s = scope; s; s = s.parent) if (s.map.has(k)) return s.map.get(k); return null; }
+  child(el, name) { const n = el.localName + '.' + name; for (const c of el.children) if (c.localName === n) return c; return null; }
+  prop(el, name, scope) {
+    const v = el.getAttribute(name);
+    if (v != null) {
+      const m = /^\s*\{\s*StaticResource\s+([^}\s]+)\s*\}\s*$/.exec(v);
+      return m ? this.lookup(scope, m[1]) : v;
+    }
+    const c = this.child(el, name);
+    return c ? c.firstElementChild : null;
+  }
+  matrix(el, name, scope) {
+    const v = this.prop(el, name, scope);
+    if (v == null) return null;
+    const s = typeof v === 'string' ? v : v.getAttribute('Matrix');
+    const m = nums(s);
+    return m.length === 6 ? m : null;
+  }
+  geometry(el, name, scope) {
+    const v = this.prop(el, name, scope);
+    if (v == null) return null;
+    if (typeof v === 'string') return v.trim() ? parseMini(v) : null;
+    if (v.localName === 'PathGeometry') return this.pathGeometry(v, scope);
+    return null;
+  }
+  pathGeometry(g, scope) {
+    const rule = (g.getAttribute('FillRule') || 'EvenOdd') === 'NonZero' ? 'nonzero' : 'evenodd';
+    let fill = new Path2D(), stroke = new Path2D();
+    const fig = g.getAttribute('Figures');
+    if (fig) { const m = parseMini(fig); fill.addPath(m.fill); stroke.addPath(m.fill); }
+    for (const f of g.children) {
+      if (f.localName !== 'PathFigure') continue;
+      const P = new Path2D();
+      let [x, y] = nums(f.getAttribute('StartPoint'));
+      x = x || 0; y = y || 0;
+      const sx = x, sy = y;
+      P.moveTo(x, y);
+      for (const s of f.children) {
+        const pts = nums(s.getAttribute('Points'));
+        switch (s.localName) {
+          case 'PolyLineSegment': for (let i = 0; i + 1 < pts.length; i += 2) P.lineTo(x = pts[i], y = pts[i + 1]); break;
+          case 'PolyBezierSegment': for (let i = 0; i + 5 < pts.length; i += 6) { P.bezierCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5]); x = pts[i + 4]; y = pts[i + 5]; } break;
+          case 'PolyQuadraticBezierSegment': for (let i = 0; i + 3 < pts.length; i += 4) { P.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); x = pts[i + 2]; y = pts[i + 3]; } break;
+          case 'ArcSegment': {
+            const [px, py] = nums(s.getAttribute('Point')), [rx, ry] = nums(s.getAttribute('Size'));
+            arcTo(P, x, y, rx, ry, num(s.getAttribute('RotationAngle')), s.getAttribute('IsLargeArc') === 'true', s.getAttribute('SweepDirection') === 'Clockwise', px, py);
+            x = px; y = py; break;
+          }
+        }
+      }
+      if (f.getAttribute('IsClosed') === 'true') { P.closePath(); x = sx; y = sy; }
+      stroke.addPath(P);
+      if (f.getAttribute('IsFilled') !== 'false') fill.addPath(P);
+    }
+    const t = this.matrix(g, 'Transform', scope);
+    if (t) {
+      const m = M(...t), f2 = new Path2D(), s2 = new Path2D();
+      f2.addPath(fill, m); s2.addPath(stroke, m); fill = f2; stroke = s2;
+    }
+    return { fill, stroke, rule };
+  }
+  // ---- elements ----
+  renderChildren(ctx, el, scope) { for (const c of el.children) if (ELEMENTS.has(c.localName)) this.renderEl(ctx, c, scope); }
+  renderEl(ctx, el, scope) {
+    scope = this.scopeFor(el, scope);
+    const op = num(el.getAttribute('Opacity'), 1);
+    if (op <= 0) return;
+    ctx.save();
+    try {
+      const rt = this.matrix(el, 'RenderTransform', scope);
+      if (rt) ctx.transform(...rt);
+      const clip = this.geometry(el, 'Clip', scope);
+      if (clip) ctx.clip(clip.fill, clip.rule);
+      const mask = this.prop(el, 'OpacityMask', scope);
+      const maskObj = mask && typeof mask !== 'string' ? mask : null;
+      const maskColor = typeof mask === 'string' ? parseColor(mask) : null;
+      const groupOp = op * (maskColor ? maskColor.a : 1);
+      if (maskObj || (el.localName === 'Canvas' && groupOp < 0.999)) {
+        const W = ctx.canvas.width, H = ctx.canvas.height, T = ctx.getTransform();
+        const lc = makeCanvas(W, H), l = lc.getContext('2d');
+        l.setTransform(T);
+        this.body(l, el, scope);
+        if (maskObj) {
+          const mc = makeCanvas(W, H), m = mc.getContext('2d');
+          m.setTransform(T);
+          this.paint(m, maskObj, coverPath(m), 'nonzero', 'fill', scope);
+          l.setTransform(1, 0, 0, 1, 0, 0);
+          l.globalCompositeOperation = 'destination-in';
+          l.drawImage(mc, 0, 0);
+          mc.width = mc.height = 0;
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha *= groupOp;
+        ctx.drawImage(lc, 0, 0);
+        lc.width = lc.height = 0;
+      } else {
+        ctx.globalAlpha *= groupOp;
+        this.body(ctx, el, scope);
+      }
+    } catch (e) { console.warn(el.localName, e); }
+    finally { ctx.restore(); }
+  }
+  body(ctx, el, scope) {
+    switch (el.localName) {
+      case 'Canvas': this.renderChildren(ctx, el, scope); break;
+      case 'Path': this.renderPath(ctx, el, scope); break;
+      case 'Glyphs': this.renderGlyphs(ctx, el, scope); break;
+    }
+  }
+  renderPath(ctx, el, scope) {
+    const g = this.geometry(el, 'Data', scope);
+    if (!g) return;
+    const fill = this.prop(el, 'Fill', scope);
+    if (fill != null) this.paint(ctx, fill, g.fill, g.rule, 'fill', scope);
+    const stroke = this.prop(el, 'Stroke', scope);
+    if (stroke != null) {
+      const lw = num(el.getAttribute('StrokeThickness'), 1);
+      if (lw <= 0) return;
+      ctx.lineWidth = lw;
+      const CAP = { Flat: 'butt', Round: 'round', Square: 'square', Triangle: 'square' };
+      ctx.lineCap = CAP[el.getAttribute('StrokeStartLineCap')] || 'butt';
+      ctx.lineJoin = { Miter: 'miter', Bevel: 'bevel', Round: 'round' }[el.getAttribute('StrokeLineJoin')] || 'miter';
+      ctx.miterLimit = Math.max(1, num(el.getAttribute('StrokeMiterLimit'), 10));
+      const dash = nums(el.getAttribute('StrokeDashArray'));
+      if (dash.length && dash.some(d => d > 0)) {
+        let d = dash.map(v => v * lw);
+        if (d.length % 2) d = d.concat(d);
+        ctx.setLineDash(d);
+        ctx.lineDashOffset = num(el.getAttribute('StrokeDashOffset')) * lw;
+        const dc = el.getAttribute('StrokeDashCap');
+        if (dc) ctx.lineCap = CAP[dc] || 'butt';
+      }
+      this.paint(ctx, stroke, g.stroke, null, 'stroke', scope);
+    }
+  }
+  renderGlyphs(ctx, el, scope) {
+    const size = num(el.getAttribute('FontRenderingEmSize'));
+    if (!(size > 0)) return;
+    const ox = num(el.getAttribute('OriginX')), oy = num(el.getAttribute('OriginY'));
+    const furi = el.getAttribute('FontUri') || '';
+    const fr = resolvePart(this.pkg.baseOf(el), furi);
+    const font = this.env.fonts.get(fr.path + '#' + fr.frag) || null;
+    let uni = el.getAttribute('UnicodeString') || '';
+    if (uni.startsWith('{}')) uni = uni.slice(2);
+    const rtl = num(el.getAttribute('BidiLevel')) % 2 === 1;
+    const sims = el.getAttribute('StyleSimulations') || '';
+    const fill = this.prop(el, 'Fill', scope);
+    const indices = el.getAttribute('Indices');
+    const entries = indices ? indices.split(';') : [];
+    const glyphs = [];
+    let ui = 0, ei = 0, guard = 0;
+    const nextChar = () => { if (ui >= uni.length) return -1; const c = uni.codePointAt(ui); ui += c > 0xFFFF ? 2 : 1; return c; };
+    while ((ui < uni.length || ei < entries.length) && guard++ < 100000) {
+      let cc = 1, gc = 1;
+      if (ei < entries.length) {
+        const m = /^\s*\((\d+)(?::(\d+))?\)/.exec(entries[ei]);
+        if (m) { cc = +m[1]; gc = m[2] ? +m[2] : 1; entries[ei] = entries[ei].slice(m[0].length); }
+      }
+      let first = -1;
+      while (cc > 0 || gc > 0) {
+        if (cc > 0) { const before = ui, c = nextChar(); if (c >= 0 && first < 0) first = c; cc -= Math.max(1, ui - before); }
+        if (gc > 0) {
+          gc--;
+          const parts = (ei < entries.length ? entries[ei++] : '').split(',');
+          const has = k => parts[k] !== undefined && parts[k].trim() !== '';
+          const gid = has(0) ? parseInt(parts[0], 10) : (font ? font.gid(first) : 0);
+          const adv = has(1) ? +parts[1] : (font ? font.adv(gid) * 100 / font.upem : 50);
+          glyphs.push({ gid, adv, u: has(2) ? +parts[2] : 0, v: has(3) ? +parts[3] : 0 });
+        }
+      }
+    }
+    let total = 0;
+    for (const g of glyphs) total += g.adv * size / 100;
+    if (font) {
+      const P = new Path2D(), k = size / font.upem, sh = /Italic/.test(sims) ? 0.2 * k : 0;
+      let x = ox;
+      for (const g of glyphs) {
+        const adv = g.adv * size / 100;
+        if (rtl) x -= adv;
+        const gp = font.path(g.gid);
+        if (gp) P.addPath(gp, M(k, 0, sh, -k, x + g.u * size / 100, oy - g.v * size / 100));
+        if (!rtl) x += adv;
+      }
+      if (fill != null) {
+        this.paint(ctx, fill, P, 'nonzero', 'fill', scope);
+        if (/Bold/.test(sims)) { ctx.lineWidth = size / 40; ctx.lineJoin = 'round'; this.paint(ctx, fill, P, null, 'stroke', scope); }
+      }
+    } else if (uni && fill != null) {
+      const c = typeof fill === 'string' ? parseColor(fill) : fill.localName === 'SolidColorBrush' ? parseColor(fill.getAttribute('Color')) : { r: 0, g: 0, b: 0, a: 1 };
+      if (c) {
+        ctx.fillStyle = css(c);
+        ctx.font = `${/Italic/.test(sims) ? 'italic ' : ''}${/Bold/.test(sims) ? 'bold ' : ''}${size}px sans-serif`;
+        ctx.textBaseline = 'alphabetic';
+        if (rtl) ctx.direction = 'rtl';
+        ctx.fillText(uni, ox, oy, total > 0 ? total : undefined);
+      }
+    }
+    if (this.textSink && uni.trim() && total > 0) this.textSink(ctx.getTransform(), rtl ? ox - total : ox, oy, size, total, uni);
+  }
+  // ---- brushes ----
+  paint(ctx, brush, path, rule, mode, scope) {
+    if (brush == null) return;
+    const doPaint = () => mode === 'fill' ? ctx.fill(path, rule || 'nonzero') : ctx.stroke(path);
+    if (typeof brush === 'string') {
+      const c = parseColor(brush); if (!c || c.a <= 0) return;
+      ctx[mode === 'fill' ? 'fillStyle' : 'strokeStyle'] = css(c);
+      doPaint(); return;
+    }
+    const op = num(brush.getAttribute('Opacity'), 1);
+    if (op <= 0) return;
+    ctx.save();
+    try {
+      ctx.globalAlpha *= op;
+      switch (brush.localName) {
+        case 'SolidColorBrush': {
+          const c = parseColor(brush.getAttribute('Color')); if (!c) break;
+          ctx[mode === 'fill' ? 'fillStyle' : 'strokeStyle'] = css(c);
+          doPaint(); break;
+        }
+        case 'LinearGradientBrush': case 'RadialGradientBrush': this.paintGradient(ctx, brush, path, rule, mode, scope); break;
+        case 'ImageBrush': case 'VisualBrush': this.paintTile(ctx, brush, path, rule, mode, scope); break;
+      }
+    } catch (e) { console.warn('brush', e); }
+    finally { ctx.restore(); }
+  }
+  paintGradient(ctx, b, path, rule, mode, scope) {
+    const linear = b.localName === 'LinearGradientBrush';
+    const sc = this.child(b, 'GradientStops');
+    const stops = sc ? [...sc.children].filter(s => s.localName === 'GradientStop')
+      .map(s => ({ o: clamp(num(s.getAttribute('Offset')), 0, 1), c: parseColor(s.getAttribute('Color')) })).filter(s => s.c)
+      .sort((a, b) => a.o - b.o) : [];
+    if (!stops.length) return;
+    const T = this.matrix(b, 'Transform', scope) || IDENT;
+    const spread = b.getAttribute('SpreadMethod') || 'Pad';
+    const style = c => { ctx[mode === 'fill' ? 'fillStyle' : 'strokeStyle'] = c; };
+    let grad, extra = IDENT;
+    if (linear) {
+      let [x0, y0] = nums(b.getAttribute('StartPoint')), [x1, y1] = nums(b.getAttribute('EndPoint'));
+      x0 = x0 || 0; y0 = y0 || 0; x1 = x1 || 0; y1 = y1 || 0;
+      if (x0 === x1 && y0 === y1) { style(css(stops[stops.length - 1].c)); mode === 'fill' ? ctx.fill(path, rule) : ctx.stroke(path); return; }
+      if (mode === 'stroke') { // approximate: transform the end points
+        [x0, y0] = [T[0] * x0 + T[2] * y0 + T[4], T[1] * x0 + T[3] * y0 + T[5]];
+        [x1, y1] = [T[0] * x1 + T[2] * y1 + T[4], T[1] * x1 + T[3] * y1 + T[5]];
+      }
+      if (spread === 'Pad') {
+        grad = ctx.createLinearGradient(x0, y0, x1, y1);
+        for (const s of stops) grad.addColorStop(s.o, css(s.c));
+      } else {
+        const K = 12, dx = x1 - x0, dy = y1 - y0, N = 2 * K + 1;
+        grad = ctx.createLinearGradient(x0 - K * dx, y0 - K * dy, x1 + K * dx, y1 + K * dy);
+        for (let k = -K; k <= K; k++) {
+          const flip = spread === 'Reflect' && (k & 1);
+          const list = flip ? [...stops].reverse() : stops;
+          for (const s of list) grad.addColorStop(clamp((k + K + (flip ? 1 - s.o : s.o)) / N, 0, 1), css(s.c));
+        }
+      }
+    } else {
+      const [cx, cy] = nums(b.getAttribute('Center')), [gx, gy] = nums(b.getAttribute('GradientOrigin'));
+      const rx = num(b.getAttribute('RadiusX')), ry = num(b.getAttribute('RadiusY'));
+      if (!(rx > 0) || !(ry > 0)) { style(css(stops[stops.length - 1].c)); mode === 'fill' ? ctx.fill(path, rule) : ctx.stroke(path); return; }
+      grad = ctx.createRadialGradient(((gx || 0) - (cx || 0)) / rx, ((gy || 0) - (cy || 0)) / ry, 0, 0, 0, 1);
+      for (const s of stops) grad.addColorStop(s.o, css(s.c));
+      extra = [rx, 0, 0, ry, cx || 0, cy || 0];
+    }
+    if (mode === 'fill') {
+      ctx.clip(path, rule || 'nonzero');
+      ctx.transform(...T);
+      ctx.transform(...extra);
+      style(grad);
+      ctx.fill(coverPath(ctx));
+    } else {
+      if (!linear) { // stroke with radial: draw via pattern-like approach using a temporary canvas
+        style(css(stops[Math.floor(stops.length / 2)].c));
+      } else style(grad);
+      ctx.stroke(path);
+    }
+  }
+  paintTile(ctx, b, path, rule, mode, scope) {
+    const T = this.matrix(b, 'Transform', scope) || IDENT;
+    const vb = nums(b.getAttribute('Viewbox')), vp = nums(b.getAttribute('Viewport'));
+    if (vb.length < 4 || vp.length < 4 || !vb[2] || !vb[3] || !vp[2] || !vp[3]) return;
+    const tile = b.getAttribute('TileMode') || 'None';
+    let draw;
+    if (b.localName === 'ImageBrush') {
+      const src = imageSourceOf(b.getAttribute('ImageSource'));
+      if (!src) return;
+      const img = this.env.images.get(resolvePart(this.pkg.baseOf(b), src).path);
+      if (!img) return;
+      const iw = img.w * 96 / img.dpiX, ih = img.h * 96 / img.dpiY;
+      draw = c => c.drawImage(img.bmp, 0, 0, iw, ih);
+    } else {
+      const visual = this.prop(b, 'Visual', scope);
+      if (!visual || typeof visual === 'string' || !ELEMENTS.has(visual.localName)) return;
+      draw = c => { const s = this.textSink; this.textSink = null; try { this.renderEl(c, visual, scope); } finally { this.textSink = s; } };
+    }
+    const sx = vp[2] / vb[2], sy = vp[3] / vb[3];
+    const VB = [sx, 0, 0, sy, vp[0] - vb[0] * sx, vp[1] - vb[1] * sy];
+    if (tile === 'None' && mode === 'fill') {
+      ctx.clip(path, rule || 'nonzero');
+      ctx.transform(...T);
+      ctx.beginPath(); ctx.rect(vp[0], vp[1], vp[2], vp[3]); ctx.clip();
+      ctx.transform(...VB);
+      ctx.imageSmoothingQuality = 'high';
+      draw(ctx);
+      return;
+    }
+    const D = ctx.getTransform().multiply(M(...T));
+    const ds = Math.sqrt(Math.abs(D.a * D.d - D.b * D.c)) || 1;
+    let tw = Math.ceil(Math.abs(vp[2]) * ds), th = Math.ceil(Math.abs(vp[3]) * ds);
+    const lim = 2048;
+    if (tw > lim || th > lim) { const f = lim / Math.max(tw, th); tw = Math.ceil(tw * f); th = Math.ceil(th * f); }
+    tw = Math.max(1, tw); th = Math.max(1, th);
+    const fx = /FlipX|FlipXY/.test(tile), fy = /FlipY|FlipXY/.test(tile);
+    const tc = makeCanvas(tw * (fx ? 2 : 1), th * (fy ? 2 : 1)), t = tc.getContext('2d');
+    t.save();
+    t.beginPath(); t.rect(0, 0, tw, th); t.clip();
+    t.scale(tw / vp[2], th / vp[3]);
+    t.translate(-vp[0], -vp[1]);
+    t.transform(...VB);
+    t.imageSmoothingQuality = 'high';
+    draw(t);
+    t.restore();
+    if (fx) { t.save(); t.translate(2 * tw, 0); t.scale(-1, 1); t.drawImage(tc, 0, 0, tw, th, 0, 0, tw, th); t.restore(); }
+    if (fy) { t.save(); t.translate(0, 2 * th); t.scale(1, -1); t.drawImage(tc, 0, 0, tc.width, th, 0, 0, tc.width, th); t.restore(); }
+    const pat = ctx.createPattern(tc, tile === 'None' ? 'no-repeat' : 'repeat');
+    pat.setTransform(M(...T).multiply(M(vp[2] / tw, 0, 0, vp[3] / th, vp[0], vp[1])));
+    ctx[mode === 'fill' ? 'fillStyle' : 'strokeStyle'] = pat;
+    mode === 'fill' ? ctx.fill(path, rule || 'nonzero') : ctx.stroke(path);
+  }
+}
+function keyOf(el) { for (const a of el.attributes) if (a.localName === 'Key') return a.value; return null; }
+function imageSourceOf(s) {
+  if (!s) return null;
+  const m = /^\s*\{\s*ColorConvertedBitmap\s+(\S+)/.exec(s);
+  return m ? m[1] : s.trim();
+}
+function coverPath(ctx) {
+  const inv = ctx.getTransform().inverse();
+  const W = ctx.canvas.width, H = ctx.canvas.height, P = new Path2D();
+  const pts = [[-2, -2], [W + 2, -2], [W + 2, H + 2], [-2, H + 2]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
+  P.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < 4; i++) P.lineTo(pts[i].x, pts[i].y); P.closePath();
+  return P;
+}
+
+/* =====================================================================
+   Page preparation (load fonts, images, remote dictionaries)
+   ===================================================================== */
+async function preparePage(pkg, path, env) {
+  const doc = await pkg.xml(path);
+  const docs = [doc];
+  for (const rd of doc.getElementsByTagNameNS('*', 'ResourceDictionary')) {
+    const src = rd.getAttribute('Source');
+    if (!src) continue;
+    const rp = resolvePart(pkg.baseOf(rd), src).path;
+    if (env.remote.has(rp)) { docs.push(env.remote.get(rp)); continue; }
+    try { const d = await pkg.xml(rp); env.remote.set(rp, d); docs.push(d); } catch (e) { console.warn(e); }
+  }
+  const jobs = [];
+  for (const d of docs) {
+    const base = pkg.baseOf(d.documentElement);
+    for (const el of d.getElementsByTagName('*')) {
+      const fu = el.getAttribute('FontUri');
+      if (fu) {
+        const r = resolvePart(base, fu), key = r.path + '#' + r.frag;
+        if (!env.fonts.has(key) && !env.failed.has(key)) {
+          env.fonts.set(key, null);
+          jobs.push((async () => {
+            try {
+              let b = await pkg.bytes(r.path);
+              if (!b) throw new Error('フォントがありません: ' + r.path);
+              if (/\.odttf$/.test(r.path) || !isSfnt(b)) b = deobfuscate(b, r.path);
+              env.fonts.set(key, new Font(b, parseInt(r.frag, 10) || 0));
+            } catch (e) { console.warn('font', r.path, e); env.fonts.delete(key); env.failed.add(key); env.warn('フォント読込失敗'); }
+          })());
+        }
+      }
+      const is = imageSourceOf(el.getAttribute('ImageSource'));
+      if (is) {
+        const p = resolvePart(base, is).path;
+        if (!env.images.has(p) && !env.failed.has(p)) {
+          env.images.set(p, null);
+          jobs.push((async () => {
+            try {
+              const b = await pkg.bytes(p);
+              if (!b) throw new Error('画像がありません: ' + p);
+              env.images.set(p, await loadImage(b));
+            } catch (e) { console.warn('image', p, e); env.images.delete(p); env.failed.add(p); env.warn(e.message.includes('未対応') ? e.message : '画像読込失敗'); }
+          })());
+        }
+      }
+    }
+  }
+  await Promise.all(jobs);
+  return doc;
+}
+
+async function renderPage(pkg, page, env, dpi) {
+  const doc = await preparePage(pkg, page.path, env);
+  const fp = doc.documentElement;
+  const W = num(fp.getAttribute('Width'), page.w || 816), H = num(fp.getAttribute('Height'), page.h || 1056);
+  let scale = dpi / 96;
+  const MAXA = 16e6, MAXD = 16000;
+  if (W * H * scale * scale > MAXA) scale = Math.sqrt(MAXA / (W * H));
+  if (W * scale > MAXD) scale = MAXD / W;
+  if (H * scale > MAXD) scale = MAXD / H;
+  const cw = Math.max(1, Math.round(W * scale)), ch = Math.max(1, Math.round(H * scale));
+  const cv = makeCanvas(cw, ch), ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch);
+  const bg = fp.getAttribute('Background');
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  const texts = [];
+  env.textSink = (m, x, y, size, width, str) => texts.push({ m: DOMMatrix.fromMatrix(m), x, y, size, width, str });
+  const r = new Renderer(pkg, env);
+  const scope = r.scopeFor(fp, null);
+  if (bg) { const c = parseColor(bg); if (c) { ctx.fillStyle = css(c); ctx.fillRect(0, 0, W, H); } }
+  r.renderChildren(ctx, fp, scope);
+  return { canvas: cv, W, H, texts };
+}
+
+/* =====================================================================
+   PDF writer
+   ===================================================================== */
+class PdfWriter {
+  constructor() { this.parts = []; this.off = 0; this.xref = []; this.n = 0; this.put('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n'); }
+  put(x) {
+    if (typeof x === 'string') { const b = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) b[i] = x.charCodeAt(i) & 255; x = b; }
+    this.parts.push(x); this.off += x.byteLength !== undefined ? x.byteLength : x.size;
+  }
+  alloc() { return ++this.n; }
+  obj(id, dict, stream) {
+    this.xref[id] = this.off;
+    if (stream === undefined) { this.put(`${id} 0 obj\n${dict}\nendobj\n`); return; }
+    if (typeof stream === 'string') stream = new TextEncoder().encode(stream);
+    const len = stream.byteLength !== undefined ? stream.byteLength : stream.size;
+    this.put(`${id} 0 obj\n${dict.replace(/>>\s*$/, `/Length ${len}>>`)}\nstream\n`);
+    this.put(stream);
+    this.put('\nendstream\nendobj\n');
+  }
+  finish(root, info) {
+    const x = this.off;
+    let s = `xref\n0 ${this.n + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= this.n; i++) s += String(this.xref[i] || 0).padStart(10, '0') + ' 00000 n \n';
+    s += `trailer\n<</Size ${this.n + 1}/Root ${root} 0 R/Info ${info} 0 R>>\nstartxref\n${x}\n%%EOF\n`;
+    this.put(s);
+    return new Blob(this.parts, { type: 'application/pdf' });
+  }
+}
+const f4 = v => { const s = (Math.round(v * 10000) / 10000).toString(); return s === '-0' ? '0' : s; };
+function pdfUtf16(str) {
+  let h = 'FEFF';
+  for (let i = 0; i < str.length; i++) h += str.charCodeAt(i).toString(16).padStart(4, '0');
+  return `<${h}>`;
+}
+function textFontObjects(pdf) {
+  const type0 = pdf.alloc(), cid = pdf.alloc(), desc = pdf.alloc(), tu = pdf.alloc();
+  pdf.obj(type0, `<</Type/Font/Subtype/Type0/BaseFont/XPSText/Encoding/Identity-H/DescendantFonts[${cid} 0 R]/ToUnicode ${tu} 0 R>>`);
+  pdf.obj(cid, `<</Type/Font/Subtype/CIDFontType2/BaseFont/XPSText/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor ${desc} 0 R/DW 1000/CIDToGIDMap/Identity>>`);
+  pdf.obj(desc, `<</Type/FontDescriptor/FontName/XPSText/Flags 4/FontBBox[0 -200 1000 800]/ItalicAngle 0/Ascent 800/Descent -200/CapHeight 700/StemV 80>>`);
+  let cm = '/CIDInit/ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo<</Registry(Adobe)/Ordering(UCS)/Supplement 0>>def\n/CMapName/Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000><FFFF>\nendcodespacerange\n';
+  const ranges = [];
+  for (let hi = 0; hi < 256; hi++) { if (hi >= 0xD8 && hi <= 0xDF) continue; const h = hi.toString(16).padStart(2, '0').toUpperCase(); ranges.push(`<${h}00><${h}FF><${h}00>`); }
+  for (let i = 0; i < ranges.length; i += 100) { const chunk = ranges.slice(i, i + 100); cm += `${chunk.length} beginbfrange\n${chunk.join('\n')}\nendbfrange\n`; }
+  cm += 'endcmap\nCMapName currentdict/CMap defineresource pop\nend\nend';
+  pdf.obj(tu, '<<>>', cm);
+  return type0;
+}
+
+async function encodePage(canvas, fmt) {
+  const w = canvas.width, h = canvas.height;
+  if (fmt === 'flate' && typeof CompressionStream !== 'undefined') {
+    const d = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+    const rgb = new Uint8Array(w * h * 3);
+    for (let i = 0, j = 0; i < d.length; i += 4) { rgb[j++] = d[i]; rgb[j++] = d[i + 1]; rgb[j++] = d[i + 2]; }
+    return { filter: 'FlateDecode', data: await zlibCompress(rgb) };
+  }
+  const q = fmt === 'jpeg97' ? 0.97 : fmt === 'flate' ? 1 : 0.9;
+  const blob = await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('JPEG 変換に失敗')), 'image/jpeg', q));
+  return { filter: 'DCTDecode', data: blob };
+}
+
+async function convertXps(file, opts, onProgress) {
+  const zip = await openZip(new Uint8Array(await file.arrayBuffer()));
+  const pkg = new Package(zip);
+  const pages = await pkg.pages();
+  const warnings = new Set();
+  const env = { fonts: new Map(), images: new Map(), remote: new Map(), failed: new Set(), warn: m => warnings.add(m) };
+  const pdf = new PdfWriter();
+  const catalog = pdf.alloc(), pagesId = pdf.alloc(), info = pdf.alloc();
+  const font = opts.text ? textFontObjects(pdf) : 0;
+  const kids = [];
+  let thumb = null;
+  for (let i = 0; i < pages.length; i++) {
+    onProgress(i, pages.length);
+    let rp;
+    try { rp = await renderPage(pkg, pages[i], env, opts.dpi); }
+    catch (e) {
+      console.warn(e); warnings.add(`${i + 1} ページ目を描画できませんでした`);
+      const W = pages[i].w || 816, H = pages[i].h || 1056, cv = makeCanvas(W, H), c = cv.getContext('2d');
+      c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+      rp = { canvas: cv, W, H, texts: [] };
+    }
+    const cw = rp.canvas.width, ch = rp.canvas.height;
+    const Wpt = rp.W * 0.75, Hpt = rp.H * 0.75;
+    if (!thumb) { const t = makeCanvas(120, Math.round(120 * ch / cw)); t.getContext('2d').drawImage(rp.canvas, 0, 0, t.width, t.height); thumb = t.toDataURL('image/png'); }
+    const enc = await encodePage(rp.canvas, opts.fmt);
+    const img = pdf.alloc(), content = pdf.alloc(), page = pdf.alloc();
+    pdf.obj(img, `<</Type/XObject/Subtype/Image/Width ${cw}/Height ${ch}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/${enc.filter}>>`, enc.data);
+    let cs = `q ${f4(Wpt)} 0 0 ${f4(Hpt)} 0 0 cm /Im0 Do Q\n`;
+    if (font && rp.texts.length) {
+      const fx = Wpt / cw, fy = Hpt / ch;
+      cs += 'BT /F0 1 Tf 3 Tr\n';
+      for (const t of rp.texts) {
+        let hex = '', n = 0;
+        for (let k = 0; k < t.str.length; k++) {
+          const c = t.str.charCodeAt(k);
+          if (c >= 0xD800 && c <= 0xDFFF) continue;
+          hex += c.toString(16).padStart(4, '0'); n++;
+        }
+        if (!n) continue;
+        // full = P · D · T   with T = [size,0,0,-size,x,y], P = [fx,0,0,-fy,0,Hpt]
+        const D = t.m, T = M(t.size, 0, 0, -t.size, t.x, t.y);
+        const F = M(fx, 0, 0, -fy, 0, Hpt).multiply(D).multiply(T);
+        const tz = 100 * t.width / (t.size * n);
+        cs += `${f4(F.a)} ${f4(F.b)} ${f4(F.c)} ${f4(F.d)} ${f4(F.e)} ${f4(F.f)} Tm ${f4(tz)} Tz <${hex}> Tj\n`;
+      }
+      cs += 'ET\n';
+    }
+    pdf.obj(content, '<<>>', new TextEncoder().encode(cs));
+    pdf.obj(page, `<</Type/Page/Parent ${pagesId} 0 R/MediaBox[0 0 ${f4(Wpt)} ${f4(Hpt)}]/Resources<</XObject<</Im0 ${img} 0 R>>${font ? `/Font<</F0 ${font} 0 R>>` : ''}>>/Contents ${content} 0 R>>`);
+    kids.push(page);
+    rp.canvas.width = rp.canvas.height = 0;
+    await new Promise(r => setTimeout(r, 0));
+  }
+  onProgress(pages.length, pages.length);
+  pdf.obj(pagesId, `<</Type/Pages/Count ${kids.length}/Kids[${kids.map(k => k + ' 0 R').join(' ')}]>>`);
+  pdf.obj(catalog, `<</Type/Catalog/Pages ${pagesId} 0 R>>`);
+  pdf.obj(info, `<</Title ${pdfUtf16(file.name.replace(/\.o?xps$/i, ''))}/Producer(xps2pdf offline)>>`);
+  for (const f of env.fonts.values()) if (f) f.paths.clear();
+  for (const im of env.images.values()) if (im && im.bmp.close) im.bmp.close();
+  return { blob: pdf.finish(catalog, info), pages: pages.length, warnings: [...warnings], thumb };
+}
+
+/* =====================================================================
+   UI
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const drop = $('drop'), input = $('file'), list = $('list');
+const queue = [];
+let busy = false;
+function addFiles(files) {
+  for (const f of files) {
+    const li = document.createElement('li');
+    li.innerHTML = '<div class="ph"></div><div class="info"><div class="name"></div><div class="st">待機中</div><progress max="1" value="0"></progress></div>';
+    li.querySelector('.name').textContent = f.name;
+    list.prepend(li);
+    queue.push({ f, li });
+  }
+  run();
+}
+async function run() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const { f, li } = queue.shift();
+    const st = li.querySelector('.st'), pr = li.querySelector('progress');
+    st.textContent = '読み込み中…';
+    const opts = { dpi: +$('dpi').value, fmt: $('fmt').value, text: $('text').checked };
+    const t0 = performance.now();
+    try {
+      const r = await convertXps(f, opts, (i, n) => { pr.max = n; pr.value = i; st.textContent = `変換中… ${Math.min(i + 1, n)} / ${n} ページ`; });
+      pr.remove();
+      if (r.thumb) { const im = new Image(); im.src = r.thumb; im.alt = ''; li.querySelector('.ph').replaceWith(im); }
+      const mb = (r.blob.size / 1048576).toFixed(r.blob.size > 10485760 ? 0 : 1);
+      st.className = 'st ok';
+      st.textContent = `${r.pages} ページ・${mb} MB・${((performance.now() - t0) / 1000).toFixed(1)} 秒` + (r.warnings.length ? `（注意: ${r.warnings.join('、')}）` : '');
+      const a = document.createElement('a');
+      a.className = 'btn'; a.textContent = 'PDF を保存';
+      a.href = URL.createObjectURL(r.blob);
+      a.download = f.name.replace(/\.o?xps$/i, '') + '.pdf';
+      li.append(a);
+    } catch (e) {
+      console.error(e);
+      pr.remove();
+      st.className = 'st err';
+      st.textContent = 'エラー: ' + (e.message || e);
+    }
+  }
+  busy = false;
+}
+input.addEventListener('change', () => { addFiles([...input.files]); input.value = ''; });
+drop.addEventListener('click', e => { if (e.target === drop || e.target.tagName !== 'LABEL' && e.target.tagName !== 'INPUT') input.click(); });
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); if (t === 'drop' || e.target === document.documentElement) drop.classList.remove('over'); }));
+document.addEventListener('drop', e => { drop.classList.remove('over'); const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) addFiles(fs); });
+window.xps2pdf = { convertXps, renderPage, openZip, Package }; // for scripting/testing
+</script>
+</body>
+</html>
