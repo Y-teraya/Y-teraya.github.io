@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学術文体チェッカー</title>
+<style>
+  :root{
+    --bg:#f6f5f1; --card:#fff; --ink:#1f2328; --sub:#6a6f76; --line:#e3e1da;
+    --accent:#2f5d8a; --good:#2e7d4f; --mid:#b7791f; --bad:#b3412e;
+    --c-colloq:#e8a33d; --c-end:#3d7fd6; --c-subj:#8a5cc9; --c-warn:#d4513a; --c-punc:#2a9d8f;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#17181a; --card:#212327; --ink:#e8e6e1; --sub:#9a9ea5; --line:#33363b; --accent:#7fb0e0; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;line-height:1.7}
+  .wrap{max-width:860px;margin:0 auto;padding:16px 14px 120px}
+  h1{font-size:1.25rem;margin:4px 0 2px}
+  .lead{color:var(--sub);font-size:.85rem;margin:0 0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  textarea{width:100%;min-height:180px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;background:var(--bg);color:var(--ink)}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button{font:inherit;font-size:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button:disabled{opacity:.45;cursor:default}
+  .meta{color:var(--sub);font-size:.8rem;margin-left:auto;align-self:center}
+  .scorebox{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .ring{width:110px;height:110px;flex:none}
+  .ring text{font-family:inherit}
+  .verdict{font-size:1.15rem;font-weight:700}
+  .vsub{color:var(--sub);font-size:.85rem}
+  .items{margin-top:12px}
+  .item{padding:8px 0;border-top:1px solid var(--line)}
+  .item:first-child{border-top:none}
+  .ihead{display:flex;justify-content:space-between;font-size:.9rem}
+  .bar{height:7px;background:var(--line);border-radius:4px;overflow:hidden;margin:5px 0 3px}
+  .bar>i{display:block;height:100%;border-radius:4px}
+  .tip{color:var(--sub);font-size:.8rem}
+  h2{font-size:1rem;margin:0 0 8px}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.78rem;color:var(--sub);margin-bottom:8px}
+  .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;background:var(--c)}
+  .marked{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:8px;padding:12px;font-size:.95rem;line-height:2}
+  mark{background:color-mix(in srgb,var(--c) 22%,transparent);border-bottom:2px solid var(--c);color:inherit;border-radius:2px;cursor:pointer;padding:0 1px}
+  mark.colloq{--c:var(--c-colloq)} mark.end{--c:var(--c-end)} mark.subj{--c:var(--c-subj)} mark.warn{--c:var(--c-warn)} mark.punc{--c:var(--c-punc)}
+  .pstyle{font-size:.82rem;color:var(--sub);display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .pstyle select{font:inherit;font-size:.85rem;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+  mark.active{outline:2px solid var(--c)}
+  .empty{color:var(--sub);font-size:.9rem}
+  .sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 24px rgba(0,0,0,.15);padding:14px 16px 20px;transform:translateY(110%);transition:transform .2s;z-index:10}
+  .sheet.open{transform:none}
+  .sheet .inner{max-width:860px;margin:0 auto}
+  .sheet .orig{font-weight:700;font-size:1.05rem}
+  .sheet .msg{color:var(--sub);font-size:.85rem;margin:2px 0 10px}
+  .sheet .cat{font-size:.75rem;padding:1px 8px;border-radius:10px;color:#fff;background:var(--c);margin-right:6px;vertical-align:2px}
+  .sugs{display:flex;flex-wrap:wrap;gap:8px}
+  .sugs button.s{border-color:var(--accent);color:var(--accent)}
+  .note{font-size:.75rem;color:var(--sub);margin-top:8px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;padding:6px 14px;border-radius:16px;font-size:.85rem;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+  .toast.show{opacity:.92}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}
+  .stat{background:var(--bg);border-radius:8px;padding:6px 10px}
+  .stat b{display:block;font-size:1.1rem}
+  .stat span{font-size:.75rem;color:var(--sub)}
+  details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+  summary{cursor:pointer;font-size:.9rem;font-weight:700}
+  .rep{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .rep input[type=text]{width:100%;font:inherit;font-size:.9rem;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+  .opts{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:.82rem;color:var(--sub);margin-top:8px}
+  @media (max-width:480px){.rep{grid-template-columns:1fr}}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{font-size:.78rem;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:2px 9px}
+  .disc{font-size:.75rem;color:var(--sub);margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>学術文体チェッカー</h1>
+  <p class="lead">文章が学術的な書き方になっているかを採点し、言い換えの候補を出します。ブラウザ内だけで処理するので、オフラインで使え、文章は外部に送信されません。</p>
+
+  <div class="card">
+    <textarea id="src" placeholder="ここに文章を貼り付けてください"></textarea>
+    <div class="btns">
+      <button id="sample">サンプルを入れる</button>
+      <button id="undo" disabled>元に戻す</button>
+      <button id="copy">本文をコピー</button>
+      <button id="clear">クリア</button>
+      <span class="meta" id="meta"></span>
+    </div>
+    <div class="stats" id="stats"></div>
+    <details id="repBox">
+      <summary>検索・置換</summary>
+      <div class="rep">
+        <input type="text" id="fFind" placeholder="検索する文字">
+        <input type="text" id="fRep" placeholder="置換後の文字（空欄なら削除）">
+      </div>
+      <div class="opts">
+        <label><input type="checkbox" id="fRegex"> 正規表現</label>
+        <label><input type="checkbox" id="fCase"> 大文字・小文字を区別</label>
+        <span id="fCount"></span>
+        <button class="primary" id="fGo" style="margin-left:auto" disabled>すべて置換</button>
+      </div>
+    </details>
+  </div>
+
+  <div class="card" id="scoreCard">
+    <div class="scorebox">
+      <svg class="ring" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="12"/>
+        <circle id="arc" cx="60" cy="60" r="50" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 314.16" transform="rotate(-90 60 60)"/>
+        <text id="num" x="60" y="68" text-anchor="middle" font-size="30" font-weight="700" fill="currentColor">–</text>
+      </svg>
+      <div>
+        <div class="verdict" id="verdict">文章を入力してください</div>
+        <div class="vsub" id="vsub">20文字以上で採点します（入力すると自動で更新）</div>
+      </div>
+    </div>
+    <div class="items" id="items"></div>
+  </div>
+
+  <div class="card" id="aiCard">
+    <div class="scorebox">
+      <svg class="ring" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="12"/>
+        <circle id="aiArc" cx="60" cy="60" r="50" fill="none" stroke="var(--c-subj)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 314.16" transform="rotate(-90 60 60)"/>
+        <text id="aiNum" x="60" y="68" text-anchor="middle" font-size="26" font-weight="700" fill="currentColor">–</text>
+      </svg>
+      <div>
+        <div class="verdict" id="aiVerdict">AIっぽさ</div>
+        <div class="vsub" id="aiSub">AIが書いた文章によくある特徴の多さ（目安）</div>
+      </div>
+    </div>
+    <div class="items" id="aiItems"></div>
+    <div class="chips" id="aiChips"></div>
+    <div class="disc">これはAIが書いたかどうかの判定ではありません。AIの文章によく出る言い回しや書き方の多さを数えた目安です。人が書いた整った文章でも高く出ることがあり、逆にAIの文章でも低く出ることがあります。他人の文章を評価する根拠には使わないでください。</div>
+  </div>
+
+  <div class="card">
+    <div class="btns" style="margin:0 0 8px">
+      <h2 style="margin:0;align-self:center">添削</h2>
+      <button class="primary" id="applyAll" style="margin-left:auto" disabled>候補をすべて適用</button>
+      <button id="copy2">修正後の文章をコピー</button>
+    </div>
+    <div class="pstyle">句読点：
+      <select id="pStyle">
+        <option value="">そのまま（チェックしない）</option>
+        <option value="，．">「，」「．」に統一</option>
+        <option value="、。">「、」「。」に統一</option>
+        <option value="，。">「，」「。」に統一</option>
+      </select>
+    </div>
+    <div class="legend">
+      <span style="--c:var(--c-colloq)">口語表現</span>
+      <span style="--c:var(--c-end)">です・ます調</span>
+      <span style="--c:var(--c-subj)">主観表現</span>
+      <span style="--c:var(--c-warn)">記号など</span>
+      <span style="--c:var(--c-punc)">句読点</span>
+    </div>
+    <div class="marked" id="marked"><span class="empty">ここに指摘箇所が表示されます。色の付いた箇所をタップすると言い換え候補が出ます。</span></div>
+    <div class="note">言い換え候補は辞書による機械的な置き換えです。適用後は前後のつながりを確認してください。</div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet"><div class="inner">
+  <div><span class="cat" id="sCat"></span><span class="orig" id="sOrig"></span></div>
+  <div class="msg" id="sMsg"></div>
+  <div class="sugs" id="sSugs"></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+const END = '(?=[。．!！?？\\n]|$)';
+const HEAD = '(?<=^|[。．！？!?\\n]\\s*)';
+const CAT = {
+  colloq:{name:'口語表現',color:'var(--c-colloq)'},
+  end:{name:'です・ます調',color:'var(--c-end)'},
+  subj:{name:'主観表現',color:'var(--c-subj)'},
+  warn:{name:'記号など',color:'var(--c-warn)'},
+  punc:{name:'句読点',color:'var(--c-punc)'}
+};
+const R = (src, cat, sugg, msg, flags='gm') => ({re:new RegExp(src, flags), cat, sugg, msg});
+
+// 優先順：同じ開始位置なら長い一致、さらに同じなら先に定義したもの
+const RULES = [
+  // --- 文頭の接続 ---
+  R(HEAD+'(なので|だから)[、,，]?', 'colloq', ['そのため、','したがって、'], '文頭の「なので／だから」は話し言葉です'),
+  R(HEAD+'(でも|だけど|けど)[、,，]?', 'colloq', ['しかし、','ただし、'], '文頭の逆接は「しかし」などを使います'),
+  R(HEAD+'(それに|しかも)[、,，]?', 'colloq', ['さらに、','加えて、'], '添加は「さらに」「加えて」が一般的です'),
+  // --- 主観表現 ---
+  R('と思います', 'subj', ['と考えられる','と考える'], '「思う」は主観的に響きます'),
+  R('と思(う|った|っている|われます)', 'subj', ['と考えられる','と考える'], '「思う」は主観的に響きます'),
+  R('(と|ように)感じ(る|た|ます|ました)', 'subj', ['と考えられる','と推察される'], '「感じる」は印象の表現です'),
+  R('気がし(ます|た|ました)|気がする', 'subj', ['可能性がある'], '根拠のある言い方に'),
+  R('(個人的に(は)?|正直(に言って)?|ぶっちゃけ)[、,，]?', 'subj', [''], '学術文では不要な前置きです'),
+  R('(私|僕|俺|自分)は', 'subj', ['本稿では','筆者は'], '一人称は避けるか「筆者」とします'),
+  R('絶対(に)?', 'subj', ['必ず'], '断定が強すぎる表現です'),
+  R('多分|たぶん', 'subj', ['おそらく'], '「おそらく」が一般的です'),
+  // --- 口語表現 ---
+  R('なので', 'colloq', ['であるため','ため'], '「なので」は話し言葉です'),
+  R('だから', 'colloq', ['ため','したがって'], '「だから」は話し言葉です'),
+  R('けれども|けれど|けど', 'colloq', ['が'], '逆接は「〜が」で十分です'),
+  R('すっごく|すごく|めっちゃ|めちゃくちゃ|めちゃ|とっても|とても|超(?=[ぁ-ん一-龠])', 'colloq', ['非常に','極めて'], '程度を表す口語です'),
+  R('すごい', 'colloq', ['著しい','顕著な'], '程度を表す口語です'),
+  R('マジで?', 'colloq', ['実際に'], 'くだけた表現です'),
+  R('やっぱり|やっぱ', 'colloq', ['やはり'], 'くだけた表現です'),
+  R('ちょっと', 'colloq', ['やや','若干'], 'くだけた表現です'),
+  R('いっぱい|たくさん', 'colloq', ['多く','多数'], '量の表現を硬くします'),
+  R('いろんな|色んな', 'colloq', ['様々な','多様な'], 'くだけた表現です'),
+  R('いろいろな?', 'colloq', m => m.endsWith('な') ? ['様々な','種々の'] : ['様々に','種々'], 'くだけた表現です'),
+  R('ちゃんと', 'colloq', ['適切に','正確に'], 'くだけた表現です'),
+  R('(?<![てで])みたいな', 'colloq', ['のような'], '「みたい」は話し言葉です'),
+  R('(?<![てで])みたいに', 'colloq', ['のように'], '「みたい」は話し言葉です'),
+  R('(?<![てで])みたい(?=[だで。])', 'colloq', ['のよう'], '「みたい」は話し言葉です'),
+  R('なんか|なんて', 'colloq', [''], '不要なつなぎ言葉です'),
+  R('全然|ぜんぜん', 'colloq', ['まったく'], 'くだけた表現です'),
+  R('一番', 'colloq', ['最も'], '「最も」が一般的です'),
+  R('もっと', 'colloq', ['より','さらに'], 'くだけた表現です'),
+  R('どんどん', 'colloq', ['急速に','次第に'], '擬態語は避けます'),
+  R('とか', 'colloq', ['など'], '例示は「など」を使います'),
+  R('じゃない', 'colloq', ['ではない'], '「じゃ」は話し言葉です'),
+  R('じゃ(?=[、,，]|なく)', 'colloq', ['では'], '「じゃ」は話し言葉です'),
+  R('っていう|って言う', 'colloq', ['という'], '「って」は話し言葉です'),
+  R('っちゃった', 'colloq', ['ってしまった'], '縮約形です'),
+  R('っちゃう', 'colloq', ['ってしまう'], '縮約形です'),
+  R('ちゃった', 'colloq', ['てしまった'], '縮約形です'),
+  R('ちゃう', 'colloq', ['てしまう'], '縮約形です'),
+  R('(?<=[しいきちりみびぎっん])(て|で)る(?=[。、,!！?？\\n]|$|の|こと|と|が|よう|人|もの)', 'colloq', m => [m[0]+'いる'], '「い」抜き言葉です'),
+  R('(?<=[しいきちりみびぎっん])(て|で)た(?=[。、,!！?？\\n]|$|の|こと|が|もの)', 'colloq', m => [m[0]+'いた'], '「い」抜き言葉です'),
+  // --- 文末（です・ます） ---
+  R('(では|じゃ)ありません'+END, 'end', ['ではない'], 'である調にそろえます'),
+  R('ありません'+END, 'end', ['ない'], 'である調にそろえます'),
+  R('できません'+END, 'end', ['できない'], 'である調にそろえます'),
+  R('と考えます'+END, 'end', ['と考える','と考えられる'], 'である調にそろえます'),
+  R('でしょうか'+END, 'end', ['であろうか'], 'である調にそろえます'),
+  R('でしょう'+END, 'end', ['であろう'], 'である調にそろえます'),
+  R('でした'+END, 'end', ['であった'], 'である調にそろえます'),
+  R('ありました'+END, 'end', ['あった'], 'である調にそろえます'),
+  R('なりました'+END, 'end', ['なった'], 'である調にそろえます'),
+  R('できました'+END, 'end', ['できた'], 'である調にそろえます'),
+  R('[^\\s。、！？!?「」]ませんでした'+END, 'end', (m,t,i) => conj(m,t,i,'nakatta'), 'である調（〜なかった）にそろえます'),
+  R('[^\\s。、！？!?「」]ました'+END, 'end', (m,t,i) => conj(m,t,i,'ta'), 'である調（〜た）にそろえます'),
+  R('あります'+END, 'end', ['ある'], 'である調にそろえます'),
+  R('なります'+END, 'end', ['なる'], 'である調にそろえます'),
+  R('できます'+END, 'end', ['できる'], 'である調にそろえます'),
+  R('られます'+END, 'end', ['られる'], 'である調にそろえます'),
+  R('[^\\s。、！？!?「」]ます'+END, 'end', (m,t,i) => conj(m,t,i,'dic'), 'である調（辞書形）にそろえます'),
+  R('[^\\s。、！？!?「」]ません'+END, 'end', (m,t,i) => conj(m,t,i,'nai'), 'である調（〜ない）にそろえます'),
+  R('ましょう'+END, 'end', [], '学術文では呼びかけ表現を避けます'),
+  R('ください'+END, 'end', [], '学術文では依頼表現を避けます'),
+  R('です'+END, 'end', ['である','だ'], 'である調にそろえます'),
+  R('ですが', 'end', ['であるが'], 'である調にそろえます'),
+  R('ですので|ですから', 'end', ['であるため'], 'である調にそろえます'),
+  // --- 記号など ---
+  R('[!！]+', 'warn', ['。'], '感嘆符は学術文では使いません'),
+  R('[?？]+', 'warn', [], '疑問符は問題提起以外では避けます'),
+  R('（笑）|\\(笑\\)|[ｗw]{2,}|(?<=[ぁ-んァ-ヶ一-龠])[ｗw](?=[。\\s]|$)', 'warn', [''], 'くだけた表現です'),
+  R('…+|\\.{3,}|・{3,}', 'warn', ['。'], '省略記号で文を終えないようにします'),
+];
+
+const ACADEMIC = /したがって|しかしながら|一方で?|すなわち|さらに|加えて|以上の|本稿|本研究|本論|考えられる|示唆|示(す|した|される|された)|分析|検討|考察|要因|傾向|先行研究|仮説|定義|指摘|明らか|及び|並びに|において|に関して|に対して|ことから|によって|と推察|結果として|その結果|調査|比較|検証|根拠/g;
+const CITE = /\[\d+(?:\s*[,，\-–]\s*\d+)*\]|[（(][^（）()\n]{1,40}?[,，、]\s*\d{4}[a-z]?[)）]|[（(]\d{4}[a-z]?[)）]|et al\./g;
+const NUM = /[0-9０-９]+(?:[.．][0-9０-９]+)?\s*(?:%|％|件|人|名|倍|割|ポイント|kg|g|km|m|cm|mm|円|ドル|年|か月|ヶ月|日|時間|分|秒|歳|回|点|社|校|個)/g;
+
+const $ = id => document.getElementById(id);
+const src = $('src');
+let issues = [], history = [], activeIdx = -1;
+
+// ---- 動詞の活用（ます形 → 普通体） ----
+const I2U={き:'く',ぎ:'ぐ',し:'す',ち:'つ',り:'る',い:'う',び:'ぶ',み:'む',に:'ぬ'};
+const I2A={き:'か',ぎ:'が',し:'さ',ち:'た',り:'ら',い:'わ',び:'ば',み:'ま',に:'な'};
+const I2TA={き:'いた',ぎ:'いだ',し:'した',ち:'った',り:'った',い:'った',び:'んだ',み:'んだ',に:'んだ'};
+const E_ROW='えけげせぜてでねへべぺめれ';
+const PARTICLE='をがはもとにでへやの、。「」（）() \n';
+const ICHIDAN_I=['起き','生き','過ぎ','落ち','借り','降り','浴び','延び','伸び','尽き','飽き','足り','満ち','試み','用い','強い','老い','報い','着','似','煮','居','見'];
+const isKanji = c => /[一-龠々〆ヵヶァ-ヴー]/.test(c || '');
+function forms(kind, head, c1){
+  // head: c1より前（置換範囲外）。c1: 語幹の最後の1文字。返り値は c1 以降の置換文字列
+  if (kind === 'ichi') return {ta:c1+'た', dic:c1+'る', nai:c1+'ない', nakatta:c1+'なかった'};
+  if (kind === 'suru') return {ta:'した', dic:'する', nai:'しない', nakatta:'しなかった'};
+  if (kind === 'kuru') return {ta:'きた', dic:'くる', nai:'こない', nakatta:'こなかった'};
+  if (kind === 'iku')  return {ta:'った', dic:'く', nai:'かない', nakatta:'かなかった'};
+  return {ta:I2TA[c1], dic:I2U[c1], nai:I2A[c1]+'ない', nakatta:I2A[c1]+'なかった'};
+}
+function conj(m, text, idx, form){
+  const c1 = m[0], c2 = text[idx-1] || '', c3 = text[idx-2] || '';
+  const alone = !c2 || PARTICLE.includes(c2);
+  let kinds;
+  if (isKanji(c1) || E_ROW.includes(c1) || c1 === 'じ') kinds = ['ichi'];
+  else if (c1 === 'し') kinds = (isKanji(c2) && !isKanji(c3)) ? ['godan','suru'] : (alone || isKanji(c2)) ? ['suru'] : ['godan','suru'];
+  else if (c1 === 'い') kinds = (alone || c2 === 'て' || c2 === 'で') ? ['ichi'] : ICHIDAN_I.some(w => (c2+c1).endsWith(w)) ? ['ichi'] : ['godan'];
+  else if (I2U[c1]) {
+    if (c1 === 'き' && (c2 === '行' || (c2 === 'い' && (!c3 || PARTICLE.includes(c3) || 'てで'.includes(c3) || !/[ぁ-ゖ]/.test(c3))))) kinds = ['iku'];
+    else if ('てで'.includes(c2)) kinds = c1 === 'き' ? ['kuru'] : ['ichi'];
+    else if (alone) kinds = c1 === 'き' ? ['kuru'] : c1 === 'み' ? ['ichi'] : ['godan'];
+    else if (ICHIDAN_I.some(w => (c2+c1).endsWith(w) || c1 === w)) kinds = ['ichi'];
+    else kinds = isKanji(c2) && c1 !== 'に' ? ['godan','ichi'] : ['godan'];
+  } else return [];
+  const out = [...new Set(kinds.map(k => forms(k, c2, c1)[form]))];
+  return out;
+}
+
+let pStyle = '';
+try { pStyle = localStorage.getItem('acad_pstyle') || ''; } catch {}
+function fixPunc(str){
+  if (!pStyle) return str;
+  const [comma, period] = Array.from(pStyle);
+  return str.replace(/[、，]/g, comma).replace(/[。．]/g, period);
+}
+function puncIssues(text){
+  if (!pStyle) return [];
+  const [comma, period] = Array.from(pStyle);
+  const out = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    let to = null;
+    if ((ch === '、' || ch === '，') && ch !== comma) to = comma;
+    else if ((ch === '。' || ch === '．') && ch !== period) {
+      if (ch === '．' && /[0-9０-９]/.test(text[i-1] || '') && /[0-9０-９]/.test(text[i+1] || '')) continue; // 小数点は除外
+      to = period;
+    }
+    if (to) out.push({s:i, e:i+1, text:ch, cat:'punc', msg:`句読点を「${comma}」「${period}」にそろえます`, sugg:[to], ri:9999});
+  }
+  return out;
+}
+
+function findIssues(text){
+  const all = [];
+  RULES.forEach((rule, ri) => {
+    rule.re.lastIndex = 0;
+    let m;
+    while ((m = rule.re.exec(text))) {
+      if (m[0].length === 0) { rule.re.lastIndex++; continue; }
+      const sug = typeof rule.sugg === 'function' ? rule.sugg(m[0], text, m.index) : rule.sugg;
+      all.push({s:m.index, e:m.index+m[0].length, text:m[0], cat:rule.cat, msg:rule.msg, sugg:sug, ri});
+    }
+  });
+  all.push(...puncIssues(text));
+  all.sort((a,b) => a.s-b.s || (b.e-b.s)-(a.e-a.s) || a.ri-b.ri);
+  const out = []; let end = -1;
+  for (const it of all) if (it.s >= end) { out.push(it); end = it.e; }
+  return out;
+}
+
+function sentences(text){
+  return text.split(/[。．！？!?\n]+/).map(s => s.trim()).filter(s => s.length >= 3);
+}
+
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+function score(text, iss){
+  const sents = sentences(text);
+  const n = Math.max(1, sents.length);
+  const politeRe = /(です|ます|ました|でした|ません|でしょう|でしょうか|ください)[」』）)]*$/;
+  const polite = sents.filter(s => politeRe.test(s)).length;
+  const bangs = (text.match(/[!！]/g) || []).length;
+  const colloq = iss.filter(i => i.cat === 'colloq' || i.cat === 'warn').length;
+  const subj = iss.filter(i => i.cat === 'subj').length;
+  const acad = (text.match(ACADEMIC) || []).length;
+  const cites = (text.match(CITE) || []).length;
+  const nums = (text.match(NUM) || []).length;
+  const chars = text.replace(/\s/g,'').length;
+  const avgLen = chars / n;
+  const longOnes = sents.filter(s => s.length > 120).length;
+  const kanji = (text.match(/[一-龠々〆ヵヶ]/g) || []).length;
+  const kana = (text.match(/[ぁ-んァ-ヶー]/g) || []).length;
+  const kr = kanji / Math.max(1, kanji + kana);
+
+  const items = [];
+  // 1. 文末
+  let s1 = 25 * (1 - polite / n) - bangs * 3;
+  items.push({name:'文末（である調）', max:25, v:clamp(s1,0,25),
+    tip: polite ? `${sents.length}文中${polite}文がです・ます調です` : (bangs ? '感嘆符があります' : 'である調で統一されています')});
+  // 2. 口語表現
+  const s2 = 20 * clamp(1 - (colloq / n) * 1.5, 0, 1);
+  items.push({name:'口語表現の少なさ', max:20, v:s2, tip: colloq ? `口語表現・記号が${colloq}か所あります` : '口語表現は見つかりませんでした'});
+  // 3. 主観
+  const s3 = 10 * clamp(1 - (subj / n) * 2, 0, 1);
+  items.push({name:'客観性', max:10, v:s3, tip: subj ? `「思う」「私は」などの主観表現が${subj}か所あります` : '主観的な表現は少なめです'});
+  // 4. 学術語彙
+  const s4 = 15 * clamp((acad / n) / 0.5, 0, 1);
+  items.push({name:'学術的な語彙・接続', max:15, v:s4, tip: `「したがって」「分析」「示唆」などが${acad}語（1文あたり0.5語で満点）`});
+  // 5. 根拠
+  const s5 = 15 * clamp(((cites * 2 + nums) / n) / 0.3, 0, 1);
+  items.push({name:'根拠・出典', max:15, v:s5, tip: `出典表記${cites}件・数値${nums}件` + (cites ? '' : '（例：[1] や（山田, 2020））')});
+  // 6. 文の長さ
+  let s6 = 10;
+  if (avgLen < 35) s6 = 10 * clamp((avgLen - 10) / 25, 0, 1);
+  else if (avgLen > 90) s6 = 10 * clamp((160 - avgLen) / 70, 0, 1);
+  s6 = Math.max(0, s6 - longOnes * 1.5);
+  items.push({name:'文の長さ', max:10, v:s6, tip: `平均${Math.round(avgLen)}文字（35〜90文字が目安）` + (longOnes ? `／120文字超の文が${longOnes}つ` : '')});
+  // 7. 漢字比率
+  let s7 = 5;
+  if (kr < 0.28) s7 = 5 * clamp((kr - 0.12) / 0.16, 0, 1);
+  else if (kr > 0.5) s7 = 5 * clamp((0.7 - kr) / 0.2, 0, 1);
+  items.push({name:'漢字の割合', max:5, v:s7, tip: `${Math.round(kr*100)}%（28〜50%が目安）`});
+
+  const total = Math.round(items.reduce((a,b) => a + b.v, 0));
+  return {total, items, n: sents.length, chars};
+}
+
+function esc(s){ return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function colorFor(r){ return r >= .8 ? 'var(--good)' : r >= .5 ? 'var(--mid)' : 'var(--bad)'; }
+
+function render(){
+  const text = src.value;
+  closeSheet();
+  countStats(); updateFind();
+  const chars = text.replace(/\s/g,'').length;
+  if (chars < 20) {
+    issues = [];
+    $('num').textContent = '–';
+    $('arc').setAttribute('stroke-dasharray', '0 314.16');
+    $('verdict').textContent = '文章を入力してください';
+    $('vsub').textContent = '20文字以上で採点します（入力すると自動で更新）';
+    $('items').innerHTML = '';
+    $('marked').innerHTML = '<span class="empty">ここに指摘箇所が表示されます。色の付いた箇所をタップすると言い換え候補が出ます。</span>';
+    $('applyAll').disabled = true;
+    renderAI(text, false);
+    $('meta').textContent = chars ? `${chars}文字` : '';
+    return;
+  }
+  issues = findIssues(text);
+  const r = score(text, issues);
+  renderAI(text, true);
+  $('meta').textContent = `${r.chars}文字・${r.n}文`;
+  $('num').textContent = r.total;
+  const arc = $('arc');
+  arc.setAttribute('stroke-dasharray', `${(r.total/100)*314.16} 314.16`);
+  arc.setAttribute('stroke', colorFor(r.total/100));
+  const [v, sub] = r.total >= 80 ? ['学術的な文体です', '論文・レポートとして違和感の少ない書き方です']
+    : r.total >= 60 ? ['おおむね学術的です', '細かな口語表現や根拠の補強で改善できます']
+    : r.total >= 40 ? ['口語と学術の中間です', '文末と口語表現の見直しから始めるのがおすすめです']
+    : ['口語的な文体です', 'です・ます調や話し言葉が多く含まれています'];
+  $('verdict').textContent = v; $('vsub').textContent = sub;
+  $('items').innerHTML = r.items.map(it => {
+    const ratio = it.v / it.max;
+    return `<div class="item"><div class="ihead"><span>${it.name}</span><span>${it.v.toFixed(1).replace(/\.0$/,'')} / ${it.max}</span></div>
+      <div class="bar"><i style="width:${ratio*100}%;background:${colorFor(ratio)}"></i></div>
+      <div class="tip">${esc(it.tip)}</div></div>`;
+  }).join('');
+
+  if (!issues.length) {
+    $('marked').innerHTML = esc(text) + '\n\n<span class="empty">指摘箇所は見つかりませんでした。</span>';
+  } else {
+    let html = '', pos = 0;
+    issues.forEach((it, i) => {
+      html += esc(text.slice(pos, it.s));
+      html += `<mark class="${it.cat}" data-i="${i}">${esc(it.text)}</mark>`;
+      pos = it.e;
+    });
+    html += esc(text.slice(pos));
+    $('marked').innerHTML = html;
+  }
+  const fixable = issues.filter(i => i.sugg.length).length;
+  $('applyAll').disabled = !fixable;
+  $('applyAll').textContent = fixable ? `候補をすべて適用（${fixable}件）` : '候補をすべて適用';
+}
+
+function pushHistory(){ history.push(src.value); if (history.length > 50) history.shift(); $('undo').disabled = false; }
+
+function applyAt(i, rep){
+  const it = issues[i]; if (!it) return;
+  pushHistory();
+  const t = src.value;
+  rep = fixPunc(rep);
+  src.value = t.slice(0, it.s) + rep + t.slice(it.e);
+  render();
+  toast(rep ? `「${it.text}」→「${rep}」` : `「${it.text}」を削除`);
+}
+
+$('marked').addEventListener('click', e => {
+  const mk = e.target.closest('mark'); if (!mk) return;
+  const i = +mk.dataset.i, it = issues[i];
+  document.querySelectorAll('mark.active').forEach(x => x.classList.remove('active'));
+  mk.classList.add('active'); activeIdx = i;
+  $('sCat').textContent = CAT[it.cat].name;
+  $('sCat').style.setProperty('--c', CAT[it.cat].color);
+  $('sOrig').textContent = `「${it.text}」`;
+  $('sMsg').textContent = it.msg;
+  const box = $('sSugs'); box.innerHTML = '';
+  it.sugg.forEach(s => {
+    const b = document.createElement('button'); b.className = 's';
+    b.textContent = s === '' ? '（削除する）' : `→ ${fixPunc(s)}`;
+    b.onclick = () => applyAt(i, s);
+    box.appendChild(b);
+  });
+  if (!it.sugg.length) {
+    const p = document.createElement('span'); p.className = 'tip';
+    p.textContent = '自動の候補はありません。本文を直接書き換えてください。';
+    box.appendChild(p);
+  }
+  const c = document.createElement('button'); c.textContent = '閉じる'; c.onclick = closeSheet; box.appendChild(c);
+  $('sheet').classList.add('open');
+});
+
+function closeSheet(){
+  $('sheet').classList.remove('open'); activeIdx = -1;
+  document.querySelectorAll('mark.active').forEach(x => x.classList.remove('active'));
+}
+
+$('applyAll').onclick = () => {
+  const fix = issues.filter(i => i.sugg.length).sort((a,b) => b.s - a.s);
+  if (!fix.length) return;
+  pushHistory();
+  let t = src.value;
+  fix.forEach(it => { t = t.slice(0, it.s) + fixPunc(it.sugg[0]) + t.slice(it.e); });
+  src.value = t; render();
+  toast(`${fix.length}件を置き換えました`);
+};
+
+$('undo').onclick = () => {
+  if (!history.length) return;
+  src.value = history.pop(); render();
+  $('undo').disabled = !history.length;
+};
+
+$('clear').onclick = () => { if (src.value) pushHistory(); src.value = ''; render(); };
+
+async function copyText(){
+  if (!src.value) { toast('コピーする文章がありません'); return; }
+  try { await navigator.clipboard.writeText(src.value); }
+  catch {
+    const ta = document.createElement('textarea'); ta.value = src.value;
+    ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  toast('コピーしました');
+}
+$('copy').onclick = copyText;
+$('copy2').onclick = copyText;
+
+$('sample').onclick = () => {
+  if (src.value) pushHistory();
+  src.value = 'SNSの利用時間と睡眠の関係について調べてみました。結果はすごく面白くて、やっぱりスマホをいっぱい使う人ほど寝る時間が遅いみたいです！なので、寝る前はちょっとスマホを控えた方がいいと思います。\n\nでも、全然関係ない人もいたので、一概には言えないと思う。私は今後もっと色んなデータを集めて調べてみたいです。';
+  render();
+};
+
+
+const AI_PHRASES = [
+  ['と言えるでしょう', /と言える(でしょう|だろう)/g],
+  ['〜ではないでしょうか', /ではないでしょうか|のではないだろうか/g],
+  ['重要です／重要である', /(が|も|は)?(非常に|極めて)?重要(です|である|となります|となる)/g],
+  ['〜することが大切', /ことが(大切|重要|不可欠|求められ)/g],
+  ['重要な役割を果たす', /(重要な|大きな)役割を(果たし|担)/g],
+  ['〜が挙げられます', /が挙げられ(ます|る)/g],
+  ['〜が期待されます', /が期待され(ます|る)/g],
+  ['〜につながります', /に(つな|繋)が(ります|る)/g],
+  ['〜を活用することで', /を活用(することで|し、)/g],
+  ['〜することができます', /することができ(ます|る)/g],
+  ['〜の観点から', /の観点(から|で)/g],
+  ['多岐にわたる', /多岐に(わた|渡)/g],
+  ['さまざまな', /さまざまな|様々な/g],
+  ['包括的／効果的／効率的', /包括的|効果的|効率的|多角的|戦略的|持続可能/g],
+  ['シームレス／ポイント等', /シームレス|ポイント|メリット|デメリット|アプローチ|ソリューション/g],
+  ['総じて／まとめると', /総じて|まとめると|結論として|要約すると/g],
+  ['〜について解説します', /について(解説|説明|紹介)(します|していきます)/g],
+  ['いかがでしたか', /いかがでした(か|でしょうか)/g],
+  ['〜しましょう', /しましょう/g],
+  ['〜を意識する', /を意識(する|し)/g],
+  ['ダッシュ記号', /——|―{2,}/g],
+];
+const AI_CONNECT = /^(まず|次に|最後に|また|さらに|加えて|一方で?|しかし|そのため|このように|つまり|結果として|具体的には|例えば|特に|ただし|なお)[、,，]?/;
+
+function aiScore(text){
+  const sents = sentences(text);
+  const n = Math.max(1, sents.length);
+  const items = [], found = [];
+  let hits = 0;
+  AI_PHRASES.forEach(([name, re]) => { const c = (text.match(re) || []).length; if (c) { hits += c; found.push([name, c]); } });
+  items.push({name:'AIによくある言い回し', max:40, v:40 * clamp((hits / n) / 0.4, 0, 1), tip:`${hits}か所（1文あたり${(hits/n).toFixed(2)}）`});
+
+  const lens = sents.map(s => Array.from(s).length);
+  let s2 = 10, cvTip = '文が5つ以上で評価します';
+  if (lens.length >= 5) {
+    const m = lens.reduce((a,b)=>a+b,0) / lens.length;
+    const sd = Math.sqrt(lens.reduce((a,b)=>a+(b-m)**2,0) / lens.length);
+    const cv = sd / m;
+    s2 = 20 * clamp((0.6 - cv) / 0.35, 0, 1);
+    cvTip = `ばらつき ${cv.toFixed(2)}（小さいほど長さがそろっていてAIっぽい）`;
+  }
+  items.push({name:'文の長さのそろい方', max:20, v:s2, tip:cvTip});
+
+  const conn = sents.filter(s => AI_CONNECT.test(s)).length;
+  items.push({name:'接続詞で始まる文の多さ', max:15, v:15 * clamp((conn / n) / 0.4, 0, 1), tip:`${sents.length}文中${conn}文`});
+
+  const md = (text.match(/^\s*([-*・•]\s|\d+[.．)]\s?|#{1,4}\s|【.+】|■|●)|\*\*[^*]+\*\*/gm) || []).length;
+  items.push({name:'見出し・箇条書き・太字', max:10, v:10 * clamp(md / 3, 0, 1), tip: md ? `${md}か所` : '見つかりませんでした'});
+
+  let s5 = 0, endTip = '文が4つ以上で評価します';
+  if (sents.length >= 4) {
+    const ends = {};
+    sents.forEach(s => { const k = s.replace(/[」』）)]+$/,'').slice(-2); ends[k] = (ends[k]||0) + 1; });
+    const [top, c] = Object.entries(ends).sort((a,b)=>b[1]-a[1])[0];
+    const share = c / sents.length;
+    s5 = 15 * clamp((share - 0.3) / 0.4, 0, 1);
+    endTip = `最も多い文末「〜${top}」が${Math.round(share*100)}%`;
+  }
+  items.push({name:'文末の単調さ', max:15, v:s5, tip:endTip});
+
+  return {total: Math.round(items.reduce((a,b)=>a+b.v,0)), items, found};
+}
+
+function renderAI(text, ok){
+  if (!ok) {
+    $('aiNum').textContent = '–'; $('aiArc').setAttribute('stroke-dasharray','0 314.16');
+    $('aiVerdict').textContent = 'AIっぽさ'; $('aiSub').textContent = 'AIが書いた文章によくある特徴の多さ（目安）';
+    $('aiItems').innerHTML = ''; $('aiChips').innerHTML = ''; return;
+  }
+  const r = aiScore(text);
+  $('aiNum').textContent = r.total + '%';
+  $('aiArc').setAttribute('stroke-dasharray', `${(r.total/100)*314.16} 314.16`);
+  $('aiVerdict').textContent = 'AIっぽさ ' + (r.total >= 60 ? '高め' : r.total >= 30 ? '中くらい' : '低め');
+  $('aiSub').textContent = 'AIが書いた文章によくある特徴の多さ（目安）';
+  $('aiItems').innerHTML = r.items.map(it => {
+    const ratio = it.v / it.max;
+    return `<div class="item"><div class="ihead"><span>${it.name}</span><span>${it.v.toFixed(1).replace(/\.0$/,'')} / ${it.max}</span></div>
+      <div class="bar"><i style="width:${ratio*100}%;background:var(--c-subj)"></i></div>
+      <div class="tip">${esc(it.tip)}</div></div>`;
+  }).join('');
+  $('aiChips').innerHTML = r.found.sort((a,b)=>b[1]-a[1]).map(([k,c]) => `<span class="chip">${esc(k)} ×${c}</span>`).join('');
+}
+
+function countStats(){
+  const t = src.value;
+  const len = s => Array.from(s).length;
+  const all = len(t);
+  const noBreak = len(t.replace(/\r?\n/g,''));
+  const noSpace = len(t.replace(/\s/g,''));
+  const lines = t ? t.split(/\r?\n/).length : 0;
+  const paras = t.split(/\n\s*\n/).filter(p => p.trim()).length;
+  const sents = sentences(t).length;
+  // 原稿用紙換算：段落ごとに20字で折り返して行数を数える（目安）
+  const gLines = t.split(/\r?\n/).reduce((a, l) => a + Math.max(1, Math.ceil(len(l) / 20)), 0);
+  const sheets = t.trim() ? (gLines / 20) : 0;
+  const box = [
+    ['文字数（すべて）', all],
+    ['改行を除く', noBreak],
+    ['空白・改行を除く', noSpace],
+    ['文の数', sents],
+    ['段落数', paras],
+    ['行数', lines],
+    ['原稿用紙（400字）', sheets ? sheets.toFixed(1) + '枚' : '0枚'],
+  ];
+  $('stats').innerHTML = box.map(([k,v]) => `<div class="stat"><b>${typeof v === 'number' ? v.toLocaleString() : v}</b><span>${k}</span></div>`).join('');
+}
+
+function findRegex(){
+  const q = $('fFind').value;
+  if (!q) return null;
+  const flags = 'g' + ($('fCase').checked ? '' : 'i');
+  try {
+    return $('fRegex').checked ? new RegExp(q, flags) : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+  } catch { return 'err'; }
+}
+
+function updateFind(){
+  const re = findRegex();
+  if (!re) { $('fCount').textContent = ''; $('fGo').disabled = true; return; }
+  if (re === 'err') { $('fCount').textContent = '正規表現が正しくありません'; $('fGo').disabled = true; return; }
+  const n = (src.value.match(re) || []).filter(m => m.length).length;
+  $('fCount').textContent = `${n}件見つかりました`;
+  $('fGo').disabled = !n;
+}
+
+['fFind','fRep','fRegex','fCase'].forEach(id => $(id).addEventListener('input', updateFind));
+$('fGo').onclick = () => {
+  const re = findRegex(); if (!re || re === 'err') return;
+  const n = (src.value.match(re) || []).length;
+  pushHistory();
+  const rep = $('fRep').value;
+  src.value = $('fRegex').checked ? src.value.replace(re, rep) : src.value.replace(re, () => rep);
+  render();
+  toast(`${n}件を置換しました`);
+};
+
+$('pStyle').value = pStyle;
+$('pStyle').addEventListener('change', e => { pStyle = e.target.value; try { localStorage.setItem('acad_pstyle', pStyle); } catch {} render(); });
+
+let timer;
+src.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 300); });
+
+let tt;
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1600); }
+
+render();
+})();
+</script>
+</body>
+</html>
