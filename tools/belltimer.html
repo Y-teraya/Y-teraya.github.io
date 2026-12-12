@@ -340,27 +340,49 @@ body.fs .settings,body.fs header h1{display:none}
   // 画面を触ったときにも取り直す（ブラウザが解除した場合の保険）
   document.addEventListener('pointerdown',()=>requestWake());
 
-  /* ---------- 通知・ロック画面に残り時間（メディア通知） ---------- */
-  let npAudio = null, npKey = '';
+  /* ---------- 通知・ロック画面に残り時間（メディア通知） ----------
+     無音の音声を「タイマーと同じ長さ」で作り、再生位置＝経過時間にする。
+     こうすると画面ロック中にページの処理が止まっても、通知のバーと時間は端末側で進み続ける。 */
+  let npAudio = null, npKey = '', npUrl = null, npLen = 0;
   const hasMS = 'mediaSession' in navigator;
-  function silentWav(){
-    const sr=8000, n=sr*10, b=new ArrayBuffer(44+n*2), v=new DataView(b);
+  function silentWav(sec){
+    const sr=4000, n=Math.ceil(sr*sec), b=new ArrayBuffer(44+n), v=new DataView(b);
     const w=(o,t)=>{ for(let i=0;i<t.length;i++) v.setUint8(o+i,t.charCodeAt(i)); };
-    w(0,'RIFF'); v.setUint32(4,36+n*2,true); w(8,'WAVE'); w(12,'fmt ');
+    w(0,'RIFF'); v.setUint32(4,36+n,true); w(8,'WAVE'); w(12,'fmt ');
     v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
-    v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
-    w(36,'data'); v.setUint32(40,n*2,true);
-    for (let i=0;i<n;i++) v.setInt16(44+i*2,(i&1)?1:-1,true); // 聞こえない極小レベル
+    v.setUint32(24,sr,true); v.setUint32(28,sr,true); v.setUint16(32,1,true); v.setUint16(34,8,true);
+    w(36,'data'); v.setUint32(40,n,true);
+    for (let i=0;i<n;i++) v.setUint8(44+i,(i&1)?129:127); // 聞こえない極小レベル
     return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+  }
+  function npPrepare(){
+    const end = endTime();
+    const len = end ? Math.min(end/1000, 3*3600) : 3600; // ベル未設定時は1時間
+    if (!npAudio){
+      npAudio = new Audio();
+      // 最後のベルを過ぎたら頭から回し直して通知を出し続ける（表示は「超過」）
+      npAudio.addEventListener('ended',()=>{ if (running){ npAudio.currentTime = 0; const pr=npAudio.play(); if (pr) pr.catch(()=>{}); } });
+    }
+    if (npLen !== len){
+      if (npUrl) URL.revokeObjectURL(npUrl);
+      npUrl = silentWav(len); npLen = len; npAudio.src = npUrl;
+    }
+  }
+  function npSeek(){
+    const end = endTime(), e = elapsed()/1000;
+    const pos = (end && e*1000 >= end) ? (e - end/1000) % npLen : Math.min(e, npLen - 0.2);
+    const set = () => { try{ npAudio.currentTime = pos; }catch(err){} };
+    if (npAudio.readyState >= 1) set(); else npAudio.addEventListener('loadedmetadata', set, {once:true});
   }
   function npStart(){
     if (!notif || !hasMS) return;
     try{
-      if (!npAudio){ npAudio = new Audio(silentWav()); npAudio.loop = true; }
+      npPrepare(); npSeek();
       const pr = npAudio.play(); if (pr) pr.catch(()=>{});
       navigator.mediaSession.playbackState = 'playing';
       navigator.mediaSession.setActionHandler('play',()=>{ if (!running) toggle(); });
       navigator.mediaSession.setActionHandler('pause',()=>{ if (running) toggle(); });
+      try{ navigator.mediaSession.setActionHandler('seekto', null); }catch(e){}
     }catch(e){}
     npKey = '';
   }
@@ -377,6 +399,11 @@ body.fs .settings,body.fs header h1{display:none}
     const k = head + '|' + fmt(e);
     if (k === npKey) return; npKey = k;
     try{ navigator.mediaSession.metadata = new MediaMetadata({title: head, artist: `経過 ${fmt(e)}`, album: 'ベルタイマー'}); }catch(err){}
+    // 再生位置が経過時間からずれていたら合わせる
+    if (running){
+      const end = endTime();
+      if (!(end && e >= end) && Math.abs(npAudio.currentTime - e/1000) > 1.5) npSeek();
+    }
   }
 
   /* ---------- events ---------- */
