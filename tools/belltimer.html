@@ -119,7 +119,7 @@ body.fs .settings,body.fs header h1{display:none}
     <div class="note">
       キー操作：Space＝スタート/一時停止、B＝ベル1回、R＝リセット<br>
       音は端末内で合成しており、外部への通信は行いません。設定はこのブラウザ内にのみ保存されます。<br>
-      「通知・ロック画面に残り時間を表示」は、無音の音声を流して音楽プレーヤーの通知欄に残り時間を出す仕組みです。通知欄の一時停止/再生ボタンでタイマーも止まります。端末やブラウザによっては表示されません。<br>
+      「通知・ロック画面に残り時間を表示」は、無音の音声を流して音楽プレーヤーの通知欄に表示する仕組みです。再生バーで経過・残り時間、文字でベルが鳴る時刻を表示します。通知欄の一時停止/再生ボタンでタイマーも止まります。端末やブラウザによっては表示されません。<br>
       タブを裏に回すとブラウザによってはベルが数秒遅れることがあります。
     </div>
   </section>
@@ -314,7 +314,7 @@ body.fs .settings,body.fs header h1{display:none}
   function toggle(){
     audio(); // ユーザー操作時に音声を有効化
     if (running){ acc = elapsed(); running = false; npPause(); }
-    else { startAt = performance.now(); running = true; syncFiredIfFresh(); npStart(); requestWake(); }
+    else { startAt = performance.now(); running = true; syncFiredIfFresh(); npBase = Date.now() - acc; npStart(); requestWake(); }
     lockInputs(); render();
   }
   function syncFiredIfFresh(){ if (acc===0) fired=[false,false,false]; }
@@ -394,17 +394,36 @@ body.fs .settings,body.fs header h1{display:none}
     npPause();
     try{ if (hasMS) navigator.mediaSession.metadata = null; }catch(e){}
   }
+  // 画面ロック中はページの処理が止まり、通知の文字は更新されなくなる。
+  // そのため通知の文字は「止まっても正しい」内容（ベルが鳴る時刻）にし、
+  // 進む時間は端末側で動く再生バー（左＝経過、右＝残り/全体）に任せる。
+  let npBase = 0; // スタート（経過0）に相当する時刻
+  const hm = ms => { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2,'0'); };
   function npUpdate(head, e){
     if (!npAudio || !hasMS || !notif) return;
-    const k = head + '|' + fmt(e);
-    if (k === npKey) return; npKey = k;
-    try{ navigator.mediaSession.metadata = new MediaMetadata({title: head, artist: `経過 ${fmt(e)}`, album: 'ベルタイマー'}); }catch(err){}
-    // 再生位置が経過時間からずれていたら合わせる
-    if (running){
-      const end = endTime();
-      if (!(end && e >= end) && Math.abs(npAudio.currentTime - e/1000) > 1.5) npSeek();
+    let title, artist;
+    const end = endTime();
+    const on = bells.map((b,i)=>({...b,i})).filter(b=>b.on && b.t>0);
+    if (!running){
+      title = head;                                  // 一時停止中は時間が止まっているので表示してよい
+      artist = '一時停止中';
+    } else if (!end){
+      title = `計測中（${hm(npBase)} 開始）`;
+      artist = 'ベル未設定';
+    } else {
+      const endClock = hm(npBase + end);
+      title = e >= end ? `超過中（${endClock} 終了）` : `終了予定 ${endClock}`;
+      artist = on.map(b=>`${b.i+1}鈴 ${hm(npBase + b.t*1000)}`).join('・');
     }
+    const k = title + '|' + artist;
+    if (k !== npKey){
+      npKey = k;
+      try{ navigator.mediaSession.metadata = new MediaMetadata({title, artist, album: 'ベルタイマー'}); }catch(err){}
+    }
+    // 再生位置が経過時間からずれていたら合わせる
+    if (running && !(end && e >= end) && Math.abs(npAudio.currentTime - e/1000) > 1.5) npSeek();
   }
+
 
   /* ---------- events ---------- */
   $('startBtn').addEventListener('click',toggle);
