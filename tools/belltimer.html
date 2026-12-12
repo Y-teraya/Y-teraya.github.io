@@ -119,8 +119,8 @@ body.fs .settings,body.fs header h1{display:none}
     <div class="note">
       キー操作：Space＝スタート/一時停止、B＝ベル1回、R＝リセット<br>
       音は端末内で合成しており、外部への通信は行いません。設定はこのブラウザ内にのみ保存されます。<br>
-      「通知・ロック画面に残り時間を表示」は、無音の音声を流して音楽プレーヤーの通知欄に表示する仕組みです。再生バーで経過・残り時間、文字でベルが鳴る時刻を表示します。通知欄の一時停止/再生ボタンでタイマーも止まります。端末やブラウザによっては表示されません。<br>
-      タブを裏に回すとブラウザによってはベルが数秒遅れることがあります。
+      「通知・ロック画面に残り時間を表示」は、無音の音声を流して音楽プレーヤーの通知欄に表示する仕組みです。文字で残り時間（と何時何分時点の表示か）、再生バーで経過時間を表示します。画面ロック中に端末がページを止めると文字の更新も止まるので、時点の時刻で確認してください。通知欄の一時停止/再生ボタンでタイマーも止まります。端末やブラウザによっては表示されません。<br>
+      ベルの音はスタート時に予約するので、画面を消したり裏に回したりしても鳴るようにしています。ただし端末が音声ごと止めた場合は鳴りません。
     </div>
   </section>
 </div>
@@ -167,11 +167,11 @@ body.fs .settings,body.fs header h1{display:none}
     return ctx;
   }
   // 発表用の呼び鈴（卓上ベル）風：高めの基音＋わずかにずらした音でうなり＋打撃音
-  let prev = null; // 直前の打音（次を鳴らす時に止めて、毎回同じ強さにする）
-  function strike(t){
+  // choke：同じ組（2回・3回）の直前の打音。次を鳴らす時に止めて、毎回同じ強さにする
+  function strike(t, out, choke){
     const f = 2000;
-    if (prev){ prev.gain.cancelScheduledValues(t); prev.gain.setTargetAtTime(0,t,0.01); }
-    const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master); prev = bus;
+    if (choke){ choke.gain.cancelScheduledValues(t); choke.gain.setTargetAtTime(0,t,0.01); }
+    const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(out || master);
     // [倍率, 音量, 減衰秒] うなり成分は除き、余韻を短めに
     const parts = [[1,1,1.1],[2.48,0.3,0.6],[4.1,0.16,0.35],[6.2,0.08,0.2]];
     for (const [r,a,d] of parts){
@@ -191,11 +191,15 @@ body.fs .settings,body.fs header h1{display:none}
     const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), ng = ctx.createGain();
     n.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 5000; ng.gain.value = 0.25;
     n.connect(hp); hp.connect(ng); ng.connect(bus); n.start(t);
+    return bus;
   }
   function ring(n){
     audio();
     const t0 = ctx.currentTime + 0.03;
-    for (let i=0;i<n;i++) strike(t0 + i*0.38);
+    let c = null; for (let i=0;i<n;i++) c = strike(t0 + i*0.38, master, c);
+    ringFx(n);
+  }
+  function ringFx(n){
     const d = $('display'); d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
     if (vib && navigator.vibrate){
       const p=[]; for(let i=0;i<n;i++){p.push(180); if(i<n-1)p.push(270);} try{navigator.vibrate(p);}catch(e){}
@@ -248,13 +252,40 @@ body.fs .settings,body.fs header h1{display:none}
     return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`;
   }
 
+  /* ---------- ベルの予約（バックグラウンド対策） ----------
+     スタート時に、これから鳴るベルを音声エンジンの時計に予約しておく。
+     音声エンジンはページの処理とは別に動くので、画面を消したり裏に回したりして
+     ページの処理が止まっても、端末が音声を止めない限り時間どおりに鳴る。 */
+  let runBus = null, sched = [null,null,null];
+  function scheduleBells(){
+    cancelBells();
+    if (!ctx) return;
+    runBus = ctx.createGain(); runBus.connect(master);
+    const e = elapsed(), now = ctx.currentTime + 0.05;
+    bells.forEach((b,i)=>{
+      if (!b.on || b.t<=0 || fired[i]) return;
+      let at = now + (b.t*1000 - e)/1000;
+      if (at < now){ // 予約が遅れて過ぎてしまったものは今すぐ鳴らす
+        if (e - b.t*1000 > 60000){ fired[i] = true; return; } // 1分以上前のものは鳴らさない
+        at = now; fired[i] = true; ringFx(i+1);
+      }
+      sched[i] = at;
+      let c = null; for (let k=0;k<=i;k++) c = strike(at + k*0.38, runBus, c);
+    });
+  }
+  function cancelBells(){
+    if (runBus){ try{ runBus.disconnect(); }catch(e){} runBus = null; }
+    sched = [null,null,null];
+  }
+
   function tick(){
     if (running){
       const e = elapsed();
       // 同時に複数通過したら最後のベルのみ鳴らす
       let toRing = -1;
       bells.forEach((b,i)=>{ if (b.on && b.t>0 && !fired[i] && e >= b.t*1000){ fired[i]=true; toRing=i; } });
-      if (toRing>=0) ring(toRing+1);
+      // 音は予約済み（runBus あり）なら画面の光・バイブだけ。予約がなければここで鳴らす
+      if (toRing>=0){ if (runBus) ringFx(toRing+1); else ring(toRing+1); }
     }
     render();
   }
@@ -313,14 +344,14 @@ body.fs .settings,body.fs header h1{display:none}
 
   function toggle(){
     audio(); // ユーザー操作時に音声を有効化
-    if (running){ acc = elapsed(); running = false; npPause(); }
-    else { startAt = performance.now(); running = true; syncFiredIfFresh(); npBase = Date.now() - acc; npStart(); requestWake(); }
+    if (running){ acc = elapsed(); running = false; cancelBells(); npPause(); }
+    else { startAt = performance.now(); running = true; syncFiredIfFresh(); npBase = Date.now() - acc; npStart(); scheduleBells(); requestWake(); }
     lockInputs(); render();
   }
   function syncFiredIfFresh(){ if (acc===0) fired=[false,false,false]; }
   function reset(){
     running = false; acc = 0; fired = [false,false,false];
-    npStop(); lockInputs(); render();
+    cancelBells(); npStop(); lockInputs(); render();
   }
 
   /* ---------- wake lock (画面消灯防止) ---------- */
@@ -336,7 +367,17 @@ body.fs .settings,body.fs header h1{display:none}
     }catch(e){ wake = null; wakeSt('（この環境では使えません）'); }
   }
   function releaseWake(){ try{ wake && wake.release(); }catch(e){} wake = null; wakeSt(''); }
-  document.addEventListener('visibilitychange',()=>{ if (document.visibilityState==='visible') requestWake(); tick(); });
+  document.addEventListener('visibilitychange',()=>{
+    if (document.visibilityState==='visible'){
+      requestWake();
+      // 裏にいる間に予約の音が鳴ったかを確認し、残りを予約し直す（ずれの補正）
+      if (running && runBus){
+        bells.forEach((b,i)=>{ if (!fired[i] && sched[i]!=null && ctx.currentTime >= sched[i]) fired[i] = true; });
+        scheduleBells();
+      }
+    }
+    tick();
+  });
   // 画面を触ったときにも取り直す（ブラウザが解除した場合の保険）
   document.addEventListener('pointerdown',()=>requestWake());
 
@@ -361,6 +402,7 @@ body.fs .settings,body.fs header h1{display:none}
     if (!npAudio){
       npAudio = new Audio();
       // 最後のベルを過ぎたら頭から回し直して通知を出し続ける（表示は「超過」）
+      npAudio.addEventListener('timeupdate',()=>tick());
       npAudio.addEventListener('ended',()=>{ if (running){ npAudio.currentTime = 0; const pr=npAudio.play(); if (pr) pr.catch(()=>{}); } });
     }
     if (npLen !== len){
@@ -394,27 +436,19 @@ body.fs .settings,body.fs header h1{display:none}
     npPause();
     try{ if (hasMS) navigator.mediaSession.metadata = null; }catch(e){}
   }
-  // 画面ロック中はページの処理が止まり、通知の文字は更新されなくなる。
-  // そのため通知の文字は「止まっても正しい」内容（ベルが鳴る時刻）にし、
-  // 進む時間は端末側で動く再生バー（左＝経過、右＝残り/全体）に任せる。
+  // 通知の文字は毎秒更新する。音声の再生イベント（timeupdate）でも更新して、
+  // 裏に回ってタイマー処理が間引かれても、なるべく動き続けるようにする。
+  // 端末がページを完全に止めた場合に備え、「何時何分何秒時点の表示か」も併記する。
   let npBase = 0; // スタート（経過0）に相当する時刻
-  const hm = ms => { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2,'0'); };
+  const p2 = n => String(n).padStart(2,'0');
+  const hm = ms => { const d = new Date(ms); return d.getHours() + ':' + p2(d.getMinutes()); };
+  const hms = ms => { const d = new Date(ms); return d.getHours() + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); };
   function npUpdate(head, e){
     if (!npAudio || !hasMS || !notif) return;
-    let title, artist;
     const end = endTime();
-    const on = bells.map((b,i)=>({...b,i})).filter(b=>b.on && b.t>0);
-    if (!running){
-      title = head;                                  // 一時停止中は時間が止まっているので表示してよい
-      artist = '一時停止中';
-    } else if (!end){
-      title = `計測中（${hm(npBase)} 開始）`;
-      artist = 'ベル未設定';
-    } else {
-      const endClock = hm(npBase + end);
-      title = e >= end ? `超過中（${endClock} 終了）` : `終了予定 ${endClock}`;
-      artist = on.map(b=>`${b.i+1}鈴 ${hm(npBase + b.t*1000)}`).join('・');
-    }
+    let title = head, artist;
+    if (!running) artist = '一時停止中';
+    else artist = `${hms(Date.now())} 時点` + (end ? `・終了予定 ${hm(npBase + end)}` : '');
     const k = title + '|' + artist;
     if (k !== npKey){
       npKey = k;
@@ -423,6 +457,7 @@ body.fs .settings,body.fs header h1{display:none}
     // 再生位置が経過時間からずれていたら合わせる
     if (running && !(end && e >= end) && Math.abs(npAudio.currentTime - e/1000) > 1.5) npSeek();
   }
+
 
 
   /* ---------- events ---------- */
@@ -457,6 +492,12 @@ body.fs .settings,body.fs header h1{display:none}
 
   buildRows(); validate(); render(); requestWake();
   setInterval(tick, 100);
+  // Worker のタイマーは裏に回っても間引かれにくいので、こちらからも動かす
+  try{
+    const wsrc = 'setInterval(()=>postMessage(0),250)';
+    const wk = new Worker(URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})));
+    wk.onmessage = () => tick();
+  }catch(e){}
 })();
 </script>
 </body>
