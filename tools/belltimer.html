@@ -393,7 +393,7 @@ body.fs .settings,body.fs header h1{display:none}
     v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
     v.setUint32(24,sr,true); v.setUint32(28,sr,true); v.setUint16(32,1,true); v.setUint16(34,8,true);
     w(36,'data'); v.setUint32(40,n,true);
-    for (let i=0;i<n;i++) v.setUint8(44+i,(i&1)?129:127); // 聞こえない極小レベル
+    for (let i=0;i<n;i++) v.setUint8(44+i,128); // 完全な無音（以前の極小ノイズは高い音として聞こえていた）
     return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
   }
   function npPrepare(){
@@ -403,6 +403,8 @@ body.fs .settings,body.fs header h1{display:none}
       npAudio = new Audio();
       // 最後のベルを過ぎたら頭から回し直して通知を出し続ける（表示は「超過」）
       npAudio.addEventListener('timeupdate',()=>tick());
+      // Android は再生位置を mediaSession に伝えないと通知のバーが進まない
+      ['loadedmetadata','playing','seeked','pause'].forEach(ev=>npAudio.addEventListener(ev,npPos));
       npAudio.addEventListener('ended',()=>{ if (running){ npAudio.currentTime = 0; const pr=npAudio.play(); if (pr) pr.catch(()=>{}); } });
     }
     if (npLen !== len){
@@ -410,10 +412,17 @@ body.fs .settings,body.fs header h1{display:none}
       npUrl = silentWav(len); npLen = len; npAudio.src = npUrl;
     }
   }
+  function npPos(){
+    try{
+      if (!hasMS || !npAudio || !navigator.mediaSession.setPositionState) return;
+      const d = npAudio.duration; if (!isFinite(d) || d<=0) return;
+      navigator.mediaSession.setPositionState({duration: d, playbackRate: 1, position: Math.min(npAudio.currentTime, d)});
+    }catch(e){}
+  }
   function npSeek(){
     const end = endTime(), e = elapsed()/1000;
     const pos = (end && e*1000 >= end) ? (e - end/1000) % npLen : Math.min(e, npLen - 0.2);
-    const set = () => { try{ npAudio.currentTime = pos; }catch(err){} };
+    const set = () => { try{ npAudio.currentTime = pos; }catch(err){} npPos(); };
     if (npAudio.readyState >= 1) set(); else npAudio.addEventListener('loadedmetadata', set, {once:true});
   }
   function npStart(){
