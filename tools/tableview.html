@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表ビューア CSV・Markdown → TeX・Typst（オフライン）</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --ok:#1f8a4c; --err:#c0392b; --zebra:#faf9f7; --hl:#fff4c2; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --ok:#4cc27e; --err:#ff7b6b; --zebra:#26262c; --hl:#4a4320; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:26px; margin:0 0 4px; letter-spacing:.02em; }
+  h2 { font-size:14px; color:var(--sub); font-weight:600; margin:24px 2px 8px; letter-spacing:.04em; }
+  .ver { margin:-2px 0 6px; font-size:12px; color:var(--sub); }
+  .lead { color:var(--sub); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  #drop { border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:18px; text-align:center; transition:.15s; cursor:pointer; }
+  #drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  #drop strong { display:block; font-size:16px; }
+  #drop span { color:var(--sub); font-size:13px; }
+  textarea { width:100%; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); padding:10px; font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; resize:vertical; }
+  #src { min-height:110px; margin-top:10px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-top:10px; font-size:13.5px; }
+  .row label { display:inline-flex; gap:5px; align-items:center; }
+  select, input[type=text], input[type=search] { font:inherit; font-size:13.5px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); }
+  .btn { display:inline-block; padding:7px 14px; border-radius:9px; background:var(--accent); color:#fff; font-weight:600; border:0; font-size:13.5px; cursor:pointer; font-family:inherit; }
+  .btn.sub { background:transparent; color:var(--accent); border:1px solid var(--line); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .msg { font-size:13px; color:var(--sub); }
+  .msg.err { color:var(--err); }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+  .tabs button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:4px 12px; font:inherit; font-size:13px; cursor:pointer; }
+  .tabs button.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, var(--card)); color:var(--accent); font-weight:600; }
+  .tw { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  table { border-collapse:separate; border-spacing:0; font-size:14px; min-width:100%; }
+  th, td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:5px 10px; white-space:pre-wrap; vertical-align:top; max-width:32em; }
+  th { position:sticky; top:0; z-index:2; background:color-mix(in srgb, var(--accent) 7%, var(--card)); font-weight:600; text-align:left; }
+  tbody tr:nth-child(even) td { background:var(--zebra); }
+  td.rn, th.rn { position:sticky; left:0; z-index:1; background:var(--card); color:var(--sub); font-size:12px; text-align:right; user-select:none; min-width:3em; }
+  th.rn { z-index:3; }
+  td[contenteditable]:focus, .lab[contenteditable]:focus { outline:2px solid var(--accent); outline-offset:-2px; background:var(--hl); }
+  .al-l { text-align:left; } .al-c { text-align:center; } .al-r { text-align:right; font-variant-numeric:tabular-nums; }
+  .hd { display:flex; align-items:flex-start; gap:4px; }
+  .lab { flex:1; min-width:2em; }
+  .hb { border:1px solid var(--line); background:var(--card); color:var(--sub); border-radius:6px; font-size:11px; line-height:1; padding:3px 5px; cursor:pointer; flex:none; font-family:ui-monospace,monospace; }
+  .hb.on { color:var(--accent); border-color:var(--accent); }
+  mark { background:var(--hl); color:inherit; border-radius:2px; }
+  .otabs { display:flex; gap:0; border-bottom:1px solid var(--line); margin-bottom:10px; flex-wrap:wrap; }
+  .otabs button { border:0; background:none; color:var(--sub); padding:7px 14px; font:inherit; font-weight:600; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .otabs button.on { color:var(--accent); border-bottom-color:var(--accent); }
+  #out { min-height:220px; }
+  .hide { display:none !important; }
+  .note { font-size:12.5px; color:var(--sub); margin-top:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>表ビューア</h1>
+  <p class="ver">CSV / TSV / Markdown → 表表示・TeX・Typst 変換　v1.1</p>
+  <p class="lead">ファイルを開くか、テキストを貼り付けると表として表示します。セルは直接編集でき、TeX・Typst・Markdown・CSV に書き出せます。処理はすべてこのページ内で行い、外部へは送信しません。</p>
+
+  <div id="drop" tabindex="0">
+    <strong>ここにファイルをドロップ（またはクリックして選択）</strong>
+    <span>.csv .tsv .txt .md・空白区切りに対応・複数可・Shift_JIS の CSV も自動判別</span>
+    <input type="file" id="file" accept=".csv,.tsv,.txt,.md,.markdown,text/*" multiple hidden>
+  </div>
+  <textarea id="src" placeholder="ここに CSV や Markdown の表を貼り付けても表示できます"></textarea>
+  <div class="row">
+    <label>形式 <select id="fmt">
+      <option value="auto">自動判別</option><option value="md">Markdown</option><option value=",">CSV（,）</option>
+      <option value="&#9;">TSV（タブ）</option><option value=";">セミコロン区切り</option><option value="space">空白区切り</option>
+    </select></label>
+    <label>文字コード <select id="enc">
+      <option value="auto">自動</option><option value="utf-8">UTF-8</option><option value="shift_jis">Shift_JIS</option><option value="euc-jp">EUC-JP</option><option value="utf-16le">UTF-16LE</option>
+    </select></label>
+    <button class="btn sub" id="sample">サンプル</button>
+    <span class="msg" id="msg"></span>
+  </div>
+
+  <div id="viewer" class="hide">
+    <h2>表</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="row" style="margin:0 0 10px">
+      <input type="search" id="filter" placeholder="絞り込み検索">
+      <label><input type="checkbox" id="hdr"> 1行目を見出しにする</label>
+      <button class="btn sub" id="transpose">行列を入れ替え</button>
+      <button class="btn sub" id="resetSort">並び替え解除</button>
+      <span class="msg" id="info"></span>
+    </div>
+    <div class="tw"><table id="tbl"></table></div>
+    <div class="note">見出しをクリックで編集、▲▼で並び替え、L/C/R で列の揃え。セルはクリックで編集できます。</div>
+    <div id="more" class="row hide"><button class="btn sub" id="showAll">すべての行を表示</button></div>
+
+    <h2>書き出し</h2>
+    <div class="card">
+      <div class="otabs" id="otabs">
+        <button data-f="tex" class="on">TeX</button><button data-f="typ">Typst</button><button data-f="md">Markdown</button><button data-f="csv">CSV</button><button data-f="tsv">TSV（Excel貼付）</button>
+      </div>
+      <div class="row" id="optsDoc" style="margin-top:0">
+        <label>罫線 <select id="rule"><option value="three">三線（booktabs）</option><option value="grid">格子</option><option value="none">なし</option></select></label>
+        <label class="texonly"><input type="checkbox" id="booktabs" checked> booktabs を使う</label>
+        <label><input type="checkbox" id="bold" checked> 見出しを太字</label>
+        <label><input type="checkbox" id="inline" checked> **太字** `code` などを変換</label>
+      </div>
+      <div class="row" id="optsDoc2">
+        <label><input type="checkbox" id="float" checked> <span id="floatLab">table 環境で囲む</span></label>
+        <label>キャプション <input type="text" id="cap" size="18"></label>
+        <label>ラベル <input type="text" id="lbl" size="12" placeholder="tab:example"></label>
+      </div>
+      <div class="row hide" id="optsCsv" style="margin-top:0">
+        <label><input type="checkbox" id="bom" checked> ダウンロード時に BOM を付ける（Excel で文字化けしない）</label>
+      </div>
+      <textarea id="out" readonly style="margin-top:10px"></textarea>
+      <div class="row">
+        <button class="btn" id="copy">コピー</button>
+        <button class="btn sub" id="dl">ダウンロード</button>
+        <span class="msg" id="omsg"></span>
+      </div>
+      <div class="note">絞り込み・並び替えの結果どおりに書き出します。</div>
+    </div>
+  </div>
+</main>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const S = { tables: [], cur: 0, sort: { c: -1, d: 1 }, filter: '', of: 'tex', limit: 1000 };
+const T = () => S.tables[S.cur];
+
+/* ---------- 文字コード ---------- */
+function decode(buf, enc) {
+  const b = new Uint8Array(buf);
+  if (enc === 'auto') {
+    if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf);
+    if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+    catch (e) { return new TextDecoder('shift_jis').decode(buf); }
+  }
+  return new TextDecoder(enc).decode(buf);
+}
+
+/* ---------- CSV ---------- */
+function parseCSV(t, d) {
+  const rows = []; let row = [], f = '', q = false, i = 0;
+  while (i < t.length) {
+    const c = t[i];
+    if (q) {
+      if (c === '"') { if (t[i + 1] === '"') { f += '"'; i += 2; continue; } q = false; i++; continue; }
+      f += c; i++; continue;
+    }
+    if (c === '"' && f === '') { q = true; i++; continue; }
+    if (c === d) { row.push(f); f = ''; i++; continue; }
+    if (c === '\r') { i++; continue; }
+    if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; i++; continue; }
+    f += c; i++;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => !(r.length === 1 && r[0] === ''));
+}
+function detectDelim(text) {
+  const sample = text.split('\n').slice(0, 30).join('\n');
+  let best = ',', bs = 0;
+  for (const d of [',', '\t', ';', '|']) {
+    const rows = parseCSV(sample, d); if (!rows.length) continue;
+    const cnt = {}; rows.forEach(r => cnt[r.length] = (cnt[r.length] || 0) + 1);
+    let mode = 1, mc = 0; for (const k in cnt) if (cnt[k] > mc || (cnt[k] === mc && +k > mode)) { mode = +k; mc = cnt[k]; }
+    const share = mc / rows.length;
+    const score = mode > 1 && share >= 0.7 ? mode * share + (d === ',' ? .01 : 0) : 0;
+    if (score > bs) { bs = score; best = d; }
+  }
+  return bs ? best : null;
+}
+
+/* ---------- 空白区切り ---------- */
+const wideCh = c => /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/.test(c) || c.length > 1;
+function consistent(rows) {
+  const cnt = {}; rows.forEach(r => cnt[r.length] = (cnt[r.length] || 0) + 1);
+  const ks = Object.keys(cnt); return ks.length === 1 && +ks[0] > 1;
+}
+function fixedWidth(lines) {
+  // 全行で空白になっている桁を列の切れ目とみなす（全角文字は2桁）
+  const grid = lines.map(l => {
+    const a = [];
+    for (const ch of l) {
+      if (ch === '\t') { do a.push(' '); while (a.length % 8); continue; }
+      if (ch === '\u3000') { a.push(' ', ' '); continue; }
+      a.push(ch); if (wideCh(ch)) a.push('');
+    }
+    return a;
+  });
+  const W = Math.max(...grid.map(a => a.length));
+  const blank = j => grid.every(a => j >= a.length || a[j] === ' ');
+  const runs = []; let st = -1;
+  for (let j = 0; j <= W; j++) {
+    const b = j === W || blank(j);
+    if (!b && st < 0) st = j;
+    if (b && st >= 0) { runs.push([st, j]); st = -1; }
+  }
+  return runs.length > 1 ? grid.map(a => runs.map(([x, y]) => a.slice(x, y).join('').trim())) : null;
+}
+function splitWords(line) {
+  const out = [];
+  for (const m of line.replace(/\u3000/g, ' ').matchAll(/"((?:[^"]|"")*)"|(\S+)/g)) out.push(m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2]);
+  return out;
+}
+function parseSpace(text) {
+  const lines = text.split(/\r?\n/).map(l => l.replace(/\s+$/, '')).filter(l => l.trim());
+  if (!lines.length) return [];
+  const a = lines.map(l => l.trim().split(/(?:[ \t]{2,}|\t|\u3000+)/));   // 2つ以上の空白・タブ・全角空白
+  if (consistent(a)) return a;
+  const c = lines.map(splitWords);                                     // 1つ以上の空白で区切る
+  if (consistent(c)) return c;
+  return fixedWidth(lines) || c;                                       // 桁位置がそろった表（空欄も可）
+}
+
+/* ---------- Markdown ---------- */
+const sepRe = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+function splitMd(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+  const out = []; let f = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\' && s[i + 1] === '|') { f += '|'; i++; continue; }
+    if (c === '|') { out.push(f.trim()); f = ''; continue; }
+    f += c;
+  }
+  out.push(f.trim());
+  return out.map(x => x.replace(/<br\s*\/?>/gi, '\n'));
+}
+function isMdSep(l) { return l.includes('|') && l.includes('-') && sepRe.test(l); }
+function parseMD(text, base) {
+  const L = text.split(/\r?\n/), out = []; let head = '';
+  for (let i = 0; i < L.length; i++) {
+    const h = L[i].match(/^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/);
+    if (h) { head = h[1]; continue; }
+    if (L[i].includes('|') && i + 1 < L.length && isMdSep(L[i + 1])) {
+      const data = [splitMd(L[i])];
+      const align = splitMd(L[i + 1]).map(c => {
+        const a = c.startsWith(':'), b = c.endsWith(':');
+        return a && b ? 'c' : b ? 'r' : a ? 'l' : '';
+      });
+      let j = i + 2;
+      while (j < L.length && L[j].trim() && L[j].includes('|') && !/^\s{0,3}#/.test(L[j])) { data.push(splitMd(L[j])); j++; }
+      out.push(makeTable(head || `${base} 表${out.length + 1}`, data, true, true, align));
+      head = ''; i = j - 1;
+    }
+  }
+  return out;
+}
+
+/* ---------- 表データ ---------- */
+const numRe = /^[-+−]?[¥$€£]?\s*(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?([eE][-+]?\d+)?\s*[%円]?$/;
+const isNum = v => /\d/.test(v) && numRe.test(v.trim());
+const toNum = v => parseFloat(v.replace(/[,¥$€£%円\s]/g, '').replace('−', '-'));
+function normalize(data) {
+  let n = Math.max(0, ...data.map(r => r.length));
+  data = data.map(r => { r = r.slice(); while (r.length < n) r.push(''); return r; });
+  while (n > 1 && data.every(r => r[n - 1] === '')) { data.forEach(r => r.pop()); n--; }
+  return data;
+}
+function guessAlign(t) {
+  const n = t.data[0]?.length || 0, body = t.hasHeader ? t.data.slice(1) : t.data;
+  return Array.from({ length: n }, (_, j) => {
+    let k = 0, m = 0;
+    for (const r of body) { const v = r[j].trim(); if (!v) continue; k++; if (isNum(v)) m++; }
+    return k && m / k >= 0.8 ? 'r' : 'l';
+  });
+}
+function makeTable(name, data, hasHeader, md, mdAlign) {
+  const t = { name, data: normalize(data), hasHeader, md };
+  const g = guessAlign(t);
+  t.align = g.map((a, j) => (mdAlign && mdAlign[j]) || a);
+  return t;
+}
+function parseText(text, fmt, base) {
+  text = text.replace(/^﻿/, '');
+  if (!text.trim()) return [];
+  if (fmt === 'md' || (fmt === 'auto' && text.split(/\r?\n/).some(isMdSep))) {
+    const r = parseMD(text, base); if (r.length || fmt === 'md') return r;
+  }
+  let d = fmt === 'auto' ? detectDelim(text) : fmt;
+  if (d === null) d = /[ \u3000]/.test(text) ? 'space' : ',';
+  const rows = d === 'space' ? parseSpace(text) : parseCSV(text, d);
+  return rows.length ? [makeTable(base, rows, true, false)] : [];
+}
+
+/* ---------- 読み込み ---------- */
+async function loadFiles(files) {
+  const tabs = [], enc = $('#enc').value, fmt = $('#fmt').value;
+  let lastText = '';
+  for (const f of files) {
+    try {
+      const text = decode(await f.arrayBuffer(), enc);
+      lastText = text;
+      const base = f.name.replace(/\.[^.]+$/, '');
+      let ff = fmt;
+      if (fmt === 'auto') { if (/\.tsv$/i.test(f.name)) ff = '\t'; else if (/\.(md|markdown)$/i.test(f.name)) ff = 'md'; }
+      tabs.push(...parseText(text, ff, base));
+    } catch (e) { setMsg(`${f.name}: 読み込めませんでした`, true); }
+  }
+  $('#src').value = files.length === 1 && lastText.length < 2e6 ? lastText : '';
+  setTables(tabs, files.length === 1 ? files[0].name : `${files.length} ファイル`);
+}
+function setTables(tabs, label) {
+  S.tables = tabs; S.cur = 0; S.sort = { c: -1, d: 1 }; S.filter = ''; $('#filter').value = '';
+  if (!tabs.length) { $('#viewer').classList.add('hide'); setMsg(label ? '表が見つかりませんでした' : '', !!label); return; }
+  setMsg(`${label ? label + '：' : ''}${tabs.length} 個の表を読み込みました`);
+  $('#viewer').classList.remove('hide');
+  renderAll();
+}
+function setMsg(s, err) { const m = $('#msg'); m.textContent = s; m.className = 'msg' + (err ? ' err' : ''); }
+
+/* ---------- 表示 ---------- */
+function cmp(a, b) {
+  if (a === '' && b !== '') return null; if (b === '' && a !== '') return null;
+  if (isNum(a) && isNum(b)) return toNum(a) - toNum(b);
+  return a.localeCompare(b, 'ja', { numeric: true });
+}
+function viewRows() {
+  const t = T(); let idx = [];
+  for (let i = t.hasHeader ? 1 : 0; i < t.data.length; i++) idx.push(i);
+  if (S.filter) { const f = S.filter.toLowerCase(); idx = idx.filter(i => t.data[i].some(c => c.toLowerCase().includes(f))); }
+  if (S.sort.c >= 0) {
+    const c = S.sort.c, d = S.sort.d;
+    idx.sort((x, y) => { const a = t.data[x][c], b = t.data[y][c], r = cmp(a, b); return r === null ? (a === '' ? 1 : -1) : r * d; });
+  }
+  return idx;
+}
+const colName = j => { let s = ''; j++; while (j) { j--; s = String.fromCharCode(65 + j % 26) + s; j = Math.floor(j / 26); } return s; };
+function editable(el) { el.contentEditable = 'plaintext-only'; if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true'; el.spellcheck = false; }
+const cellText = el => el.innerText.replace(/\n$/, '');
+
+function renderTabs() {
+  const box = $('#tabs'); box.innerHTML = '';
+  box.classList.toggle('hide', S.tables.length < 2);
+  S.tables.forEach((t, i) => {
+    const b = document.createElement('button'); b.textContent = t.name; if (i === S.cur) b.className = 'on';
+    b.onclick = () => { S.cur = i; S.sort = { c: -1, d: 1 }; renderAll(); }; box.appendChild(b);
+  });
+}
+function renderTable() {
+  const t = T(), tbl = $('#tbl'), n = t.data[0]?.length || 0;
+  tbl.innerHTML = '';
+  const thead = tbl.createTHead(), hr = thead.insertRow();
+  const rn = document.createElement('th'); rn.className = 'rn'; rn.textContent = '#'; hr.appendChild(rn);
+  for (let j = 0; j < n; j++) {
+    const th = document.createElement('th'); th.className = 'al-' + t.align[j];
+    const hd = document.createElement('div'); hd.className = 'hd';
+    const lab = document.createElement('span'); lab.className = 'lab';
+    if (t.hasHeader) { lab.textContent = t.data[0][j]; editable(lab); lab.oninput = () => { t.data[0][j] = cellText(lab); schedOut(); }; }
+    else { lab.textContent = colName(j); lab.style.color = 'var(--sub)'; }
+    const sb = document.createElement('button'); sb.className = 'hb' + (S.sort.c === j ? ' on' : '');
+    sb.textContent = S.sort.c === j ? (S.sort.d > 0 ? '▲' : '▼') : '⇅'; sb.title = '並び替え';
+    sb.onclick = () => { if (S.sort.c === j) { if (S.sort.d > 0) S.sort.d = -1; else S.sort = { c: -1, d: 1 }; } else S.sort = { c: j, d: 1 }; renderTable(); updOut(); };
+    const ab = document.createElement('button'); ab.className = 'hb'; ab.textContent = t.align[j].toUpperCase(); ab.title = '揃え（左・中央・右）';
+    ab.onclick = () => { t.align[j] = { l: 'c', c: 'r', r: 'l' }[t.align[j]]; renderTable(); updOut(); };
+    hd.append(lab, sb, ab); th.appendChild(hd); hr.appendChild(th);
+  }
+  const rows = viewRows(), tb = tbl.createTBody(), lim = Math.min(rows.length, S.limit);
+  for (let k = 0; k < lim; k++) {
+    const i = rows[k], tr = tb.insertRow();
+    const c0 = tr.insertCell(); c0.className = 'rn'; c0.textContent = t.hasHeader ? i : i + 1;
+    for (let j = 0; j < n; j++) {
+      const td = tr.insertCell(); td.className = 'al-' + t.align[j];
+      td.textContent = t.data[i][j]; editable(td);
+      td.oninput = () => { t.data[i][j] = cellText(td); schedOut(); };
+    }
+  }
+  $('#more').classList.toggle('hide', rows.length <= S.limit);
+  const total = t.data.length - (t.hasHeader ? 1 : 0);
+  $('#info').textContent = `${total} 行 × ${n} 列` + (rows.length !== total ? `（該当 ${rows.length} 行）` : '');
+  $('#hdr').checked = t.hasHeader;
+}
+function renderAll() { renderTabs(); renderTable(); updOut(); }
+
+/* ---------- インライン記法 ---------- */
+const inlRe = /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\n/gu;
+function segs(s, inline) {
+  const out = [];
+  const push = (t, v) => out.push({ t, v });
+  if (!inline) { s.split('\n').forEach((x, k) => { if (k) push('br'); if (x) push('t', x); }); return out; }
+  let last = 0;
+  for (const m of s.matchAll(inlRe)) {
+    if (m.index > last) push('t', s.slice(last, m.index));
+    if (m[0] === '\n') push('br');
+    else if (m[2] !== undefined) push('code', m[2].replace(/^ (.*) $/, '$1'));
+    else if (m[3] !== undefined || m[4] !== undefined) push('b', m[3] ?? m[4]);
+    else push('i', m[5] ?? m[6]);
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) push('t', s.slice(last));
+  return out;
+}
+
+/* ---------- TeX ---------- */
+const texMap = { '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '&': '\\&', '%': '\\%', '$': '\\$', '#': '\\#', '_': '\\_', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}' };
+const texEsc = s => s.replace(/[\\{}&%$#_~^]/g, c => texMap[c]);
+function texCell(s, a, inline, bold, use) {
+  const sg = segs(s, inline);
+  let body = sg.map(x => x.t === 't' ? texEsc(x.v) : x.t === 'code' ? `\\texttt{${texEsc(x.v)}}` : x.t === 'b' ? `\\textbf{${texEsc(x.v)}}` : x.t === 'i' ? `\\textit{${texEsc(x.v)}}` : '\\\\').join('');
+  if (sg.some(x => x.t === 'br')) { use.makecell = true; body = `\\makecell[${a}]{${body}}`; }
+  if (bold && body) body = `\\textbf{${body}}`;
+  return body;
+}
+function genTeX(t, rows, o) {
+  const n = t.data[0].length, use = {};
+  const grid = o.rule === 'grid', three = o.rule === 'three';
+  const bt = three && o.booktabs; if (bt) use.booktabs = true;
+  const top = bt ? '\\toprule' : '\\hline', mid = bt ? '\\midrule' : '\\hline', bot = bt ? '\\bottomrule' : '\\hline';
+  const spec = grid ? '|' + t.align.join('|') + '|' : t.align.join('');
+  const ind = o.float ? '    ' : '  ';
+  const line = (r, b) => ind + r.map((c, j) => texCell(c, t.align[j], o.inline, b, use)).join(' & ') + ' \\\\';
+  const L = [];
+  if (o.rule !== 'none') L.push(ind + top);
+  if (t.hasHeader) { L.push(line(t.data[0], o.bold)); if (o.rule !== 'none') L.push(ind + mid); }
+  rows.forEach((i, k) => { L.push(line(t.data[i], false)); if (grid && k < rows.length - 1) L.push(ind + '\\hline'); });
+  if (o.rule !== 'none') L.push(ind + bot);
+  const tab = [`${o.float ? '  ' : ''}\\begin{tabular}{${spec}}`, ...L, `${o.float ? '  ' : ''}\\end{tabular}`];
+  const pre = [];
+  if (use.booktabs) pre.push('% \\usepackage{booktabs}');
+  if (use.makecell) pre.push('% \\usepackage{makecell}');
+  let out;
+  if (o.float) {
+    out = ['\\begin{table}[htbp]', '  \\centering'];
+    if (o.cap) out.push(`  \\caption{${texEsc(o.cap)}}`);
+    if (o.lbl) out.push(`  \\label{${o.lbl}}`);
+    out.push(...tab, '\\end{table}');
+  } else out = tab;
+  return (pre.length ? pre.join('\n') + '\n' : '') + out.join('\n') + '\n';
+}
+
+/* ---------- Typst ---------- */
+function typEsc(s) {
+  s = s.replace(/[\\\[\]*_`$#@<>~]/g, c => '\\' + c);
+  s = s.replace(/\/(?=[\/*])/g, '\\/');
+  s = s.replace(/-(?=[-?])/g, '\\-');
+  s = s.replace(/^(\s*)([-+=]|\d+\.)(?=\s|$)/, (m, sp, p) => sp + (p.length === 1 ? '\\' + p : p.slice(0, -1) + '\\.'));
+  return s;
+}
+function typRaw(v) { return v.includes('`') ? `#raw(${JSON.stringify(v)})` : '`' + v + '`'; }
+function typCell(s, inline, bold) {
+  const body = segs(s, inline).map(x => x.t === 't' ? typEsc(x.v) : x.t === 'code' ? typRaw(x.v) : x.t === 'b' ? `#strong[${typEsc(x.v)}]` : x.t === 'i' ? `#emph[${typEsc(x.v)}]` : ' \\ ').join('');
+  return bold && body ? `[*${body}*]` : `[${body}]`;
+}
+function genTyp(t, rows, o) {
+  const n = t.data[0].length;
+  const A = { l: 'left', c: 'center', r: 'right' };
+  const ind = o.float ? '    ' : '  ';
+  const L = [`columns: ${n},`, `align: (${t.align.map(a => A[a]).join(', ')}${n === 1 ? ',' : ''}),`];
+  if (o.rule === 'grid') L.push('stroke: 0.5pt,'); else L.push('stroke: none,');
+  if (o.rule === 'three') L.push('table.hline(stroke: 1pt),');
+  if (t.hasHeader) {
+    L.push(`table.header(${t.data[0].map(c => typCell(c, o.inline, o.bold)).join(', ')}),`);
+    if (o.rule === 'three') L.push('table.hline(stroke: 0.5pt),');
+  }
+  rows.forEach(i => L.push(t.data[i].map(c => typCell(c, o.inline, false)).join(', ') + ','));
+  if (o.rule === 'three') L.push('table.hline(stroke: 1pt),');
+  const tbl = [`${o.float ? '  ' : '#'}table(`, ...L.map(x => ind + x), `${o.float ? '  ' : ''})`];
+  if (!o.float) return tbl.join('\n') + '\n';
+  const out = ['#figure(', ...tbl.slice(0, -1), tbl[tbl.length - 1] + ','];
+  if (o.cap) out.push(`  caption: [${typEsc(o.cap)}],`);
+  out.push(')' + (o.lbl ? ` <${o.lbl.replace(/[^\w:.\-]/g, '-')}>` : ''));
+  return out.join('\n') + '\n';
+}
+
+/* ---------- Markdown / CSV ---------- */
+const wide = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
+const dw = s => s.length + (s.match(wide) || []).length - (s.match(/[\uD800-\uDBFF]/g) || []).length;
+function genMD(t, rows) {
+  const n = t.data[0].length;
+  const esc = s => s.replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+  const head = t.hasHeader ? t.data[0] : Array.from({ length: n }, (_, j) => colName(j));
+  const R = [head, ...rows.map(i => t.data[i])].map(r => r.map(esc));
+  const w = Array.from({ length: n }, (_, j) => Math.max(3, ...R.map(r => dw(r[j]))));
+  const pad = (s, j) => { const p = w[j] - dw(s), a = t.align[j]; return a === 'r' ? ' '.repeat(p) + s : a === 'c' ? ' '.repeat(p >> 1) + s + ' '.repeat(p - (p >> 1)) : s + ' '.repeat(p); };
+  const sep = w.map((x, j) => { const a = t.align[j]; return (a === 'c' ? ':' : '-') + '-'.repeat(x - 2) + (a === 'c' || a === 'r' ? ':' : '-'); });
+  const ln = r => '| ' + r.join(' | ') + ' |';
+  return [ln(R[0].map(pad)), ln(sep), ...R.slice(1).map(r => ln(r.map(pad)))].join('\n') + '\n';
+}
+function genDSV(t, rows, d) {
+  const q = s => (s.includes(d) || /["\r\n]/.test(s) || /^\s|\s$/.test(s)) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const all = (t.hasHeader ? [0] : []).concat(rows);
+  return all.map(i => t.data[i].map(q).join(d)).join('\r\n') + '\r\n';
+}
+
+/* ---------- 出力 ---------- */
+let outTimer;
+function schedOut() { clearTimeout(outTimer); outTimer = setTimeout(updOut, 250); }
+function opts() {
+  return { rule: $('#rule').value, booktabs: $('#booktabs').checked, bold: $('#bold').checked, inline: $('#inline').checked,
+    float: $('#float').checked, cap: $('#cap').value.trim(), lbl: $('#lbl').value.trim() };
+}
+function updOut() {
+  const t = T(); if (!t || !t.data.length) { $('#out').value = ''; return; }
+  const rows = viewRows(), o = opts(), f = S.of;
+  $('#out').value = f === 'tex' ? genTeX(t, rows, o) : f === 'typ' ? genTyp(t, rows, o) : f === 'md' ? genMD(t, rows) : genDSV(t, rows, f === 'csv' ? ',' : '\t');
+  const doc = f === 'tex' || f === 'typ';
+  $('#optsDoc').classList.toggle('hide', !doc); $('#optsDoc2').classList.toggle('hide', !doc);
+  $('#optsCsv').classList.toggle('hide', f !== 'csv');
+  document.querySelectorAll('.texonly').forEach(e => e.classList.toggle('hide', f !== 'tex'));
+  $('#floatLab').textContent = f === 'tex' ? 'table 環境で囲む' : 'figure で囲む';
+  $('#omsg').textContent = '';
+}
+async function copyOut() {
+  const v = $('#out').value;
+  try { await navigator.clipboard.writeText(v); }
+  catch (e) { const ta = $('#out'); ta.select(); document.execCommand('copy'); }
+  $('#omsg').textContent = 'コピーしました';
+}
+function download() {
+  const ext = { tex: 'tex', typ: 'typ', md: 'md', csv: 'csv', tsv: 'tsv' }[S.of];
+  let v = $('#out').value;
+  if (S.of === 'csv' && $('#bom').checked) v = '﻿' + v;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([v], { type: 'text/plain;charset=utf-8' }));
+  a.download = (T().name || 'table').replace(/[\\/:*?"<>|]/g, '_') + '.' + ext;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ---------- イベント ---------- */
+const drop = $('#drop'), fileIn = $('#file');
+drop.onclick = () => fileIn.click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } };
+fileIn.onchange = () => { if (fileIn.files.length) loadFiles([...fileIn.files]); fileIn.value = ''; };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if (e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]); });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (e.target !== drop && !drop.contains(e.target) && e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]); });
+
+let srcTimer;
+const parseSrc = () => setTables(parseText($('#src').value, $('#fmt').value, '貼り付け'), $('#src').value.trim() ? '貼り付け' : '');
+$('#src').oninput = () => { clearTimeout(srcTimer); srcTimer = setTimeout(parseSrc, 350); };
+$('#fmt').onchange = () => { if ($('#src').value.trim()) parseSrc(); };
+$('#filter').oninput = e => { S.filter = e.target.value; renderTable(); updOut(); };
+$('#hdr').onchange = e => { const t = T(); t.hasHeader = e.target.checked; S.sort = { c: -1, d: 1 }; if (!t.md) t.align = guessAlign(t); renderTable(); updOut(); };
+$('#transpose').onclick = () => {
+  const t = T(), d = t.data;
+  t.data = d[0].map((_, j) => d.map(r => r[j])); t.md = false; t.align = guessAlign(t);
+  S.sort = { c: -1, d: 1 }; renderTable(); updOut();
+};
+$('#resetSort').onclick = () => { S.sort = { c: -1, d: 1 }; renderTable(); updOut(); };
+$('#showAll').onclick = () => { S.limit = Infinity; renderTable(); };
+$('#otabs').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#otabs button').forEach(x => x.classList.toggle('on', x === b));
+  S.of = b.dataset.f; updOut();
+};
+['#rule', '#booktabs', '#bold', '#inline', '#float'].forEach(s => $(s).onchange = updOut);
+['#cap', '#lbl'].forEach(s => $(s).oninput = schedOut);
+$('#copy').onclick = copyOut;
+$('#dl').onclick = download;
+$('#sample').onclick = () => {
+  $('#src').value = `## 実験結果
+
+| 条件 | 試行回数 | 平均 [ms] | 備考 |
+|:-----|-------:|---------:|:----:|
+| ベースライン | 10 | 123.4 | — |
+| 提案手法 A | 10 | 98.7 | **最良** |
+| 提案手法 B | 8 | 101.2 | \`cache=on\` |
+| 比較 (50%) | 12 | 1,234.5 | 要確認 |
+`;
+  parseSrc();
+};
+</script>
+</body>
+</html>

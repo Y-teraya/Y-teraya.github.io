@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ファイル送受信（オフライン・P2P）</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --ok:#1f8a4c; --err:#c0392b; --warn:#b7791f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --ok:#4cc27e; --err:#ff7b6b; --warn:#e0b050; } }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:28px 16px 60px; }
+  h1 { font-size:24px; margin:0 0 2px; letter-spacing:.02em; }
+  h2 { font-size:14px; color:var(--sub); font-weight:600; margin:22px 2px 8px; letter-spacing:.04em; }
+  .ver { margin:0 0 6px; font-size:12px; color:var(--sub); }
+  .lead { color:var(--sub); margin:0 0 18px; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:11px 18px; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; border:0; font-size:15px; cursor:pointer; text-decoration:none; font-family:inherit; }
+  .btn.sub { background:transparent; color:var(--accent); border:1px solid var(--line); }
+  .btn.small { padding:6px 12px; font-size:13px; border-radius:8px; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .choices { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .choice { background:var(--card); border:1.5px solid var(--line); border-radius:14px; padding:16px 14px; text-align:left; cursor:pointer; font-family:inherit; color:var(--ink); }
+  .choice:hover { border-color:var(--accent); }
+  .choice b { display:block; font-size:16px; margin-bottom:4px; }
+  .choice span { font-size:12.5px; color:var(--sub); line-height:1.5; display:block; }
+  .choice .n { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; font-size:12px; margin-right:6px; vertical-align:1px; }
+  @media (max-width:440px) { .choices { grid-template-columns:1fr; } }
+  .step { font-weight:600; margin:0 0 8px; }
+  .step small { display:block; font-weight:400; color:var(--sub); font-size:13px; }
+  .qrbox { background:#fff; border-radius:12px; padding:10px; display:flex; justify-content:center; }
+  .qrbox canvas { width:100%; max-width:340px; height:auto; image-rendering:pixelated; display:block; }
+  .scan { position:relative; border-radius:12px; overflow:hidden; background:#000; aspect-ratio:4/3; max-height:52vh; margin:0 auto; }
+  .scan video { width:100%; height:100%; object-fit:cover; display:block; }
+  .scan .frame { position:absolute; inset:14% 22%; border:3px solid rgba(255,255,255,.85); border-radius:14px; box-shadow:0 0 0 999px rgba(0,0,0,.25); pointer-events:none; }
+  @media (max-width:520px) { .scan .frame { inset:12% 10%; } }
+  .scan .msg { position:absolute; left:0; right:0; bottom:8px; text-align:center; color:#fff; font-size:13px; text-shadow:0 1px 3px #000; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .status { margin-top:12px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--accent) 8%, var(--card)); font-size:14px; }
+  .status.err { background:color-mix(in srgb, var(--err) 12%, var(--card)); color:var(--err); }
+  .status.ok { background:color-mix(in srgb, var(--ok) 12%, var(--card)); color:var(--ok); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+  @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } }
+  details { margin-top:12px; font-size:13.5px; }
+  details summary { cursor:pointer; color:var(--sub); }
+  textarea, input[type=text] { width:100%; font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  textarea.msg { font:15px/1.5 inherit; font-family:inherit; resize:vertical; min-height:44px; }
+  .peer { display:flex; align-items:center; gap:10px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); flex:none; }
+  .dot.off { background:var(--err); box-shadow:0 0 0 4px color-mix(in srgb, var(--err) 25%, transparent); }
+  .peer .who { flex:1; font-weight:600; }
+  .peer .who small { display:block; font-weight:400; color:var(--sub); font-size:12.5px; }
+  #drop { border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:26px 16px; text-align:center; transition:.15s; cursor:pointer; }
+  #drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  #drop strong { display:block; font-size:17px; margin-bottom:4px; }
+  #drop span { color:var(--sub); font-size:13px; }
+  .flist { list-style:none; padding:0; margin:12px 0 0; display:grid; gap:8px; }
+  .flist li { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; gap:10px; align-items:center; }
+  .flist .dir { flex:none; width:30px; height:30px; border-radius:8px; display:grid; place-items:center; font-weight:700; font-size:15px; }
+  .flist .dir.up { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); }
+  .flist .dir.down { background:color-mix(in srgb, var(--ok) 14%, transparent); color:var(--ok); }
+  .flist .thumb { flex:none; width:44px; height:44px; border-radius:8px; object-fit:cover; background:var(--bg); }
+  .flist .info { flex:1; min-width:0; }
+  .flist .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .flist .text { white-space:pre-wrap; word-break:break-all; font-size:14px; }
+  .flist .st { font-size:12.5px; color:var(--sub); }
+  .flist .st.err { color:var(--err); }
+  .bar { height:5px; border-radius:3px; background:var(--line); overflow:hidden; margin-top:5px; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
+  .bar.done i { background:var(--ok); }
+  .notes { color:var(--sub); font-size:13px; }
+  .notes li { margin:3px 0; }
+  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:4px; margin-bottom:6px; }
+  .tabs button { border:0; background:transparent; color:var(--sub); font:600 14px/1.35 inherit; font-family:inherit; padding:9px 6px; border-radius:9px; cursor:pointer; }
+  .tabs button small { display:block; font-weight:400; font-size:11.5px; }
+  .tabs button.on { background:var(--accent); color:#fff; }
+  .tabs button.on small { color:#fff; opacity:.85; }
+  .anim { background:#fff; border-radius:12px; padding:8px; display:flex; justify-content:center; }
+  .anim canvas { width:min(100%, 68vh); height:auto; image-rendering:pixelated; display:block; }
+  .ctl { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; font-size:14px; margin-top:12px; }
+  .ctl input[type=range] { width:100%; }
+  .ctl select { font:inherit; padding:5px 8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  .big { font-size:22px; font-weight:700; }
+  .hidden { display:none !important; }
+  .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:9px 16px; border-radius:10px; font-size:14px; z-index:9; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ファイル送受信</h1>
+  <p class="ver">ネットワーク不要（QR転送）／Wi‑Fi・テザリング直接通信 v2.0</p>
+  <p class="lead">どんなファイルでも、2台の端末の間で直接やり取りします。インターネットもサーバーも使いません。</p>
+
+  <div class="tabs">
+    <button id="tabQr" class="on">QRで転送<small>ネットワーク不要・小さめのファイル向け</small></button>
+    <button id="tabNet">Wi‑Fi／テザリング<small>ネット不要・大きなファイルも高速</small></button>
+  </div>
+
+  <!-- ===== QR ストリーム転送 ===== -->
+  <div id="modeQr">
+    <p class="notes" style="margin:10px 2px 0">送る側の画面に連続で表示されるQRを、受け取る側のカメラで読み取ります。電波・Wi‑Fi・機内モードでも使えます。速さの目安は毎秒1〜5KB程度（写真1枚で数十秒〜数分）です。</p>
+    <h2 id="qPickH">どちらの端末ですか？</h2>
+    <div id="qPick" class="choices">
+      <button class="choice" id="qBtnSend"><b>送る</b><span>ファイルを選ぶと、画面にQRが連続で表示されます。</span></button>
+      <button class="choice" id="qBtnRecv"><b>受け取る</b><span>カメラで相手の画面のQRを読み取ります。</span></button>
+    </div>
+
+    <div id="qSend" class="card hidden">
+      <div id="qSendPick">
+        <div id="qDrop" style="border:2px dashed var(--line);border-radius:12px;padding:22px 12px;text-align:center;cursor:pointer">
+          <strong style="display:block;font-size:16px">送るファイルを選ぶ</strong><span class="notes">タップして選択／ドラッグ＆ドロップ（複数可）</span>
+          <input type="file" id="qFileIn" multiple hidden>
+        </div>
+      </div>
+      <div id="qSendRun" class="hidden">
+        <p class="step" id="qSendTitle">相手のカメラにこの画面を向けてください<small id="qSendInfo"></small></p>
+        <div class="anim"><canvas id="qAnim"></canvas></div>
+        <div class="ctl">
+          <span>速さ</span><input type="range" id="qFps" min="2" max="15" step="1" value="6"><span id="qFpsV">6/秒</span>
+          <span>密度</span><select id="qDens"><option value="10">低（読み取りやすい）</option><option value="14" selected>標準</option><option value="18">高（速いが読み取りにくい）</option></select><span></span>
+        </div>
+        <div class="status" id="qSendStat">—</div>
+        <p class="notes" style="margin:8px 2px 0">相手側で「受信完了」になるまで表示を続けてください。読み取りにくいときは、速さを下げるか密度を「低」に、画面を明るくしてください。</p>
+      </div>
+      <div class="row"><button class="btn sub small" id="qPause" disabled>一時停止</button><button class="btn sub small" id="qBack">最初に戻る</button></div>
+    </div>
+
+    <div id="qRecv" class="card hidden">
+      <p class="step">相手の画面のQRをカメラに映してください<small>枠いっぱいに、まっすぐ映すと速くなります。</small></p>
+      <div class="scan"><video id="qVideo" playsinline muted></video><div class="frame"></div><div class="msg" id="qScanMsg">カメラを起動中…</div></div>
+      <div class="bar" style="height:8px;margin-top:12px"><i id="qBar"></i></div>
+      <div class="status" id="qRecvStat">待機中…</div>
+      <ul id="qList" class="flist"></ul>
+      <div class="row"><button class="btn sub small" id="qBack2">最初に戻る</button></div>
+    </div>
+  </div>
+
+  <div id="modeNet" class="hidden">
+  <p class="notes" style="margin:10px 2px 0">2台を同じWi‑Fiにつなぐか、片方のスマホのテザリング（インターネット共有）にもう一方をつなぎます。インターネットにつながっている必要はなく、データ通信量もかかりません。QR転送よりずっと速く、大きなファイルも送れます。</p>
+  <!-- ===== 接続 ===== -->
+  <section id="connectSec">
+    <h2>1. 接続する</h2>
+    <div id="pick" class="choices">
+      <button class="choice" id="btnHost"><b><span class="n">A</span>接続を始める</b><span>こちらにQRを表示します。もう一方の端末は「B」を選んでください。</span></button>
+      <button class="choice" id="btnGuest"><b><span class="n">B</span>相手のQRを読み取る</b><span>相手の端末で「A」を押して表示されたQRを読み取ります。</span></button>
+    </div>
+
+    <div id="flow" class="card hidden">
+      <div class="grid2">
+        <div id="showPane" class="hidden">
+          <p class="step" id="showTitle">このQRを相手に読み取ってもらう<small id="showSub"></small></p>
+          <div class="qrbox"><canvas id="qr"></canvas></div>
+          <details><summary>QRが使えないとき（コードで渡す）</summary>
+            <p class="notes" style="margin:6px 0">このコードを相手の「コードを貼り付け」欄へ入れても接続できます。</p>
+            <textarea id="codeOut" rows="3" readonly></textarea>
+            <div class="row"><button class="btn sub small" id="btnCopy">コピー</button></div>
+          </details>
+        </div>
+        <div id="scanPane" class="hidden">
+          <p class="step" id="scanTitle">相手のQRを読み取る<small id="scanSub"></small></p>
+          <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="msg" id="scanMsg">カメラを起動中…</div></div>
+          <div class="row">
+            <label class="btn sub small">写真から読み取る<input type="file" id="photo" accept="image/*" capture="environment" hidden></label>
+          </div>
+          <details><summary>コードを貼り付け</summary>
+            <textarea id="codeIn" rows="3" placeholder="相手のコードを貼り付け"></textarea>
+            <div class="row"><button class="btn sub small" id="btnCodeIn">このコードで接続</button></div>
+          </details>
+        </div>
+      </div>
+      <div id="status" class="status">準備中…</div>
+      <div class="row"><button class="btn sub small" id="btnReset">最初からやり直す</button></div>
+    </div>
+  </section>
+
+  <!-- ===== 送受信 ===== -->
+  <section id="xferSec" class="hidden">
+    <h2>2. 送受信する</h2>
+    <div class="card peer">
+      <span class="dot" id="peerDot"></span>
+      <div class="who"><span id="peerName">相手の端末</span><small id="peerState">接続中</small></div>
+      <button class="btn sub small" id="btnClose">切断</button>
+    </div>
+    <div style="height:12px"></div>
+    <div id="drop">
+      <strong>ファイルを選んで送信</strong>
+      <span>タップして選択／ここにドラッグ＆ドロップ（複数・どの形式でも可）</span>
+      <input type="file" id="fileIn" multiple hidden>
+    </div>
+    <div class="row" style="align-items:stretch">
+      <textarea id="msgIn" class="msg" rows="1" placeholder="テキストやURLを送る" style="flex:1"></textarea>
+      <button class="btn" id="btnSendText">送信</button>
+    </div>
+    <ul id="list" class="flist"></ul>
+  </section>
+  </div>
+
+  <h2>使い方・注意</h2>
+  <ul class="notes">
+    <li><b>QRで転送</b>：送る側でファイルを選び、表示されたQRの動画を受け取る側のカメラで読み取ります。ネットワークは一切使いません。一方向なので、逆向きに送るときは役割を入れ替えてください。</li>
+    <li><b>Wi‑Fi／テザリング</b>：一方で「A 接続を始める」、もう一方で「B 相手のQRを読み取る」を押し、表示されたQRをお互いに読み取ると接続されます。インターネット回線は不要です。</li>
+    <li>どちらの方式も、データは端末どうしだけでやり取りされ、外部のサーバーには一切送信しません。</li>
+    <li>QRで転送は、テキスト・書類・写真など数MBまでが現実的です。動画など大きなファイルはWi‑Fi／テザリングを使ってください。</li>
+    <li>受信したファイルは「保存」で端末に保存します。転送中は画面を閉じたり、アプリを切り替えたりしないでください。</li>
+  </ul>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* Minimal QR encoder / decoder (no dependencies). */
+const QR = (() => {
+  // ---------- GF(256) ----------
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  for (let i = 0, x = 1; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
+  for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  const mul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+  const div = (a, b) => a ? EXP[(LOG[a] + 255 - LOG[b]) % 255] : 0;
+
+  // ---------- tables ----------
+  const ECC_PER_BLOCK = [
+    [-1,7,10,15,20,26,18,20,24,30,18,20,24,26,30,22,24,28,30,28,28,28,28,30,30,26,28,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+    [-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28],
+    [-1,13,22,18,26,18,24,18,22,20,24,28,26,24,20,30,24,28,28,26,30,28,30,30,30,30,28,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+    [-1,17,28,22,16,22,28,26,26,24,28,24,28,22,24,24,30,28,28,26,28,30,24,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30]];
+  const NUM_BLOCKS = [
+    [-1,1,1,1,1,1,2,2,2,2,4,4,4,4,4,6,6,6,6,7,8,8,9,9,10,12,12,12,13,14,15,16,17,18,19,19,20,21,22,24,25],
+    [-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49],
+    [-1,1,1,2,2,4,4,6,6,8,8,8,10,12,16,12,17,16,18,21,20,23,23,25,27,29,34,34,35,38,40,43,45,48,51,53,56,59,62,65,68],
+    [-1,1,1,2,4,4,4,5,6,8,8,11,11,16,16,18,16,19,21,25,25,25,34,30,32,35,37,40,42,45,48,51,54,57,60,63,66,70,74,77,81]];
+  // ecl index: 0=L 1=M 2=Q 3=H ; format bits value
+  const ECL_FMT = [1, 0, 3, 2];
+
+  function rawModules(v) {
+    let r = (16 * v + 128) * v + 64;
+    if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; }
+    return r;
+  }
+  const dataCodewords = (v, e) => Math.floor(rawModules(v) / 8) - ECC_PER_BLOCK[e][v] * NUM_BLOCKS[e][v];
+  function alignPos(v) {
+    if (v === 1) return [];
+    const size = v * 4 + 17, n = Math.floor(v / 7) + 2;
+    const step = Math.floor((v * 8 + n * 3 + 5) / (n * 4 - 4)) * 2;
+    const r = [6];
+    for (let p = size - 7; r.length < n; p -= step) r.splice(1, 0, p);
+    return r;
+  }
+  function rsDivisor(deg) {
+    const r = new Array(deg).fill(0); r[deg - 1] = 1; let root = 1;
+    for (let i = 0; i < deg; i++) {
+      for (let j = 0; j < deg; j++) { r[j] = mul(r[j], root); if (j + 1 < deg) r[j] ^= r[j + 1]; }
+      root = mul(root, 2);
+    }
+    return r;
+  }
+  function rsRemainder(data, div_) {
+    const r = new Array(div_.length).fill(0);
+    for (const b of data) {
+      const f = b ^ r.shift(); r.push(0);
+      for (let i = 0; i < r.length; i++) r[i] ^= mul(div_[i], f);
+    }
+    return r;
+  }
+  function formatBits(e, mask) {
+    const d = (ECL_FMT[e] << 3) | mask; let rem = d;
+    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    return ((d << 10) | rem) ^ 0x5412;
+  }
+  function versionBits(v) {
+    let rem = v;
+    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+    return (v << 12) | rem;
+  }
+  const MASKS = [
+    (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+    (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => (x * y) % 2 + (x * y) % 3 === 0,
+    (x, y) => ((x * y) % 2 + (x * y) % 3) % 2 === 0, (x, y) => ((x + y) % 2 + (x * y) % 3) % 2 === 0];
+
+  // Build function-pattern layout. Returns {size, mod, fn} (2D arrays [y][x]).
+  function layout(v) {
+    const size = v * 4 + 17;
+    const mod = Array.from({ length: size }, () => new Array(size).fill(false));
+    const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+    const set = (x, y, d) => { mod[y][x] = d; fn[y][x] = true; };
+    for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    const finder = (cx, cy) => {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, d !== 2 && d !== 4);
+      }
+    };
+    finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+    const ap = alignPos(v), n = ap.length;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === n - 1) || (i === n - 1 && j === 0)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++)
+        set(ap[i] + dx, ap[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+    // reserve format areas
+    for (let i = 0; i < 9; i++) { fn[8][i] = fn[i][8] = true; }
+    for (let i = 0; i < 8; i++) { fn[8][size - 1 - i] = true; fn[size - 1 - i][8] = true; }
+    set(8, size - 8, true);
+    if (v >= 7) {
+      const b = versionBits(v);
+      for (let i = 0; i < 18; i++) {
+        const bit = ((b >>> i) & 1) === 1, a = size - 11 + i % 3, c = Math.floor(i / 3);
+        set(a, c, bit); set(c, a, bit);
+      }
+    }
+    return { size, mod, fn };
+  }
+  function drawFormat(L, e, mask) {
+    const b = formatBits(e, mask), s = L.size, bit = i => ((b >>> i) & 1) === 1;
+    const set = (x, y, d) => { L.mod[y][x] = d; };
+    for (let i = 0; i <= 5; i++) set(8, i, bit(i));
+    set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+    for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+    for (let i = 0; i < 8; i++) set(s - 1 - i, 8, bit(i));
+    for (let i = 8; i < 15; i++) set(8, s - 15 + i, bit(i));
+    set(8, s - 8, true);
+  }
+  // zigzag order of data module coordinates
+  function dataOrder(L) {
+    const s = L.size, out = [];
+    for (let right = s - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let vert = 0; vert < s; vert++) for (let j = 0; j < 2; j++) {
+        const x = right - j, up = ((right + 1) & 2) === 0, y = up ? s - 1 - vert : vert;
+        if (!L.fn[y][x]) out.push([x, y]);
+      }
+    }
+    return out;
+  }
+  function blockInfo(v, e) {
+    const nb = NUM_BLOCKS[e][v], ecc = ECC_PER_BLOCK[e][v], raw = Math.floor(rawModules(v) / 8);
+    const nShort = nb - raw % nb, shortLen = Math.floor(raw / nb);
+    const blocks = [];
+    for (let i = 0; i < nb; i++) blocks.push({ dataLen: shortLen - ecc + (i < nShort ? 0 : 1), ecc });
+    return blocks;
+  }
+
+  // ---------- encoder ----------
+  const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+  function encode(text, eclName = 'M') {
+    const e = 'LMQH'.indexOf(eclName);
+    const isAl = [...text].every(c => ALNUM.includes(c));
+    const bytes = isAl ? null : new TextEncoder().encode(text);
+    const count = isAl ? text.length : bytes.length;
+    let v, bits;
+    for (v = 1; v <= 40; v++) {
+      const cc = isAl ? (v < 10 ? 9 : v < 27 ? 11 : 13) : (v < 10 ? 8 : 16);
+      const need = 4 + cc + (isAl ? 11 * Math.floor(count / 2) + 6 * (count % 2) : 8 * count);
+      if (need <= dataCodewords(v, e) * 8) { bits = []; const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+        push(isAl ? 2 : 4, 4); push(count, cc);
+        if (isAl) { for (let i = 0; i + 1 < count; i += 2) push(ALNUM.indexOf(text[i]) * 45 + ALNUM.indexOf(text[i + 1]), 11); if (count % 2) push(ALNUM.indexOf(text[count - 1]), 6); }
+        else for (const b of bytes) push(b, 8);
+        const cap = dataCodewords(v, e) * 8;
+        push(0, Math.min(4, cap - bits.length));
+        push(0, (8 - bits.length % 8) % 8);
+        for (let p = 0xec; bits.length < cap; p ^= 0xec ^ 0x11) push(p, 8);
+        break; }
+    }
+    if (v > 40) throw new Error('data too long');
+    const data = []; for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; data.push(b); }
+    const binfo = blockInfo(v, e), divisor = rsDivisor(binfo[0].ecc), blocks = [];
+    let k = 0;
+    for (const bi of binfo) { const d = data.slice(k, k + bi.dataLen); k += bi.dataLen; blocks.push({ d, ec: rsRemainder(d, divisor) }); }
+    const all = [];
+    const maxD = Math.max(...blocks.map(b => b.d.length));
+    for (let i = 0; i < maxD; i++) for (const b of blocks) if (i < b.d.length) all.push(b.d[i]);
+    for (let i = 0; i < binfo[0].ecc; i++) for (const b of blocks) all.push(b.ec[i]);
+    const L = layout(v), order = dataOrder(L);
+    order.forEach(([x, y], i) => { L.mod[y][x] = i < all.length * 8 ? ((all[i >> 3] >>> (7 - (i & 7))) & 1) === 1 : false; });
+    let best = null, bestP = Infinity;
+    for (let m = 0; m < 8; m++) {
+      const g = L.mod.map(r => r.slice());
+      const M = { size: L.size, mod: g, fn: L.fn };
+      for (const [x, y] of order) if (MASKS[m](x, y)) g[y][x] = !g[y][x];
+      drawFormat(M, e, m);
+      const p = penalty(g);
+      if (p < bestP) { bestP = p; best = g; }
+    }
+    return { size: L.size, version: v, modules: best };
+  }
+  function penalty(g) {
+    const s = g.length; let p = 0, dark = 0;
+    const line = get => {
+      let run = 1;
+      for (let i = 1; i < s; i++) { if (get(i) === get(i - 1)) { run++; if (run === 5) p += 3; else if (run > 5) p++; } else run = 1; }
+      for (let i = 0; i + 6 < s; i++)
+        if (get(i) && !get(i + 1) && get(i + 2) && get(i + 3) && get(i + 4) && !get(i + 5) && get(i + 6)) {
+          const before = i >= 4 && !get(i - 1) && !get(i - 2) && !get(i - 3) && !get(i - 4);
+          const after = i + 10 < s && !get(i + 7) && !get(i + 8) && !get(i + 9) && !get(i + 10);
+          if (before || after) p += 40;
+        }
+    };
+    for (let y = 0; y < s; y++) line(i => g[y][i]);
+    for (let x = 0; x < s; x++) line(i => g[i][x]);
+    for (let y = 0; y < s - 1; y++) for (let x = 0; x < s - 1; x++) { const c = g[y][x]; if (c === g[y][x + 1] && c === g[y + 1][x] && c === g[y + 1][x + 1]) p += 3; }
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (g[y][x]) dark++;
+    const tot = s * s; p += Math.floor(Math.abs(dark * 20 - tot * 10) / tot) * 10;
+    return p;
+  }
+  function toCanvas(qr, canvas, scale, quiet = 4) {
+    const n = qr.size + quiet * 2; canvas.width = canvas.height = n * scale;
+    const c = canvas.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, n * scale, n * scale); c.fillStyle = '#000';
+    for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.modules[y][x]) c.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+  }
+
+  // ---------- RS decoder ----------
+  function rsCorrect(cw, nEc) {
+    const n = cw.length, S = new Array(nEc);
+    let ok = true;
+    for (let i = 0; i < nEc; i++) {
+      let s = 0; const a = EXP[i];
+      for (let j = 0; j < n; j++) s = mul(s, a) ^ cw[j];
+      S[i] = s; if (s) ok = false;
+    }
+    if (ok) return true;
+    let C = [1], B = [1], Ldeg = 0, m = 1, b = 1;
+    for (let k = 0; k < nEc; k++) {
+      let d = S[k];
+      for (let i = 1; i <= Ldeg; i++) d ^= mul(C[i] || 0, S[k - i]);
+      if (d === 0) { m++; continue; }
+      const coef = div(d, b), T = C.slice();
+      const need = B.length + m; while (C.length < need) C.push(0);
+      for (let i = 0; i < B.length; i++) C[i + m] ^= mul(coef, B[i]);
+      if (2 * Ldeg <= k) { Ldeg = k + 1 - Ldeg; B = T; b = d; m = 1; } else m++;
+    }
+    if (Ldeg * 2 > nEc) return false;
+    const evalP = (P, x) => { let r = 0; for (let i = P.length - 1; i >= 0; i--) r = mul(r, x) ^ P[i]; return r; };
+    // Omega = S*Lambda mod x^nEc
+    const Om = new Array(nEc).fill(0);
+    for (let i = 0; i < nEc; i++) for (let j = 0; j < C.length && i + j < nEc; j++) Om[i + j] ^= mul(S[i], C[j]);
+    const dC = []; for (let i = 1; i < C.length; i++) dC.push(i % 2 ? C[i] : 0);
+    let found = 0;
+    for (let j = 0; j < n; j++) {
+      const p = n - 1 - j, X = EXP[p], Xi = EXP[(255 - p) % 255];
+      if (evalP(C, Xi) === 0) {
+        const den = evalP(dC, Xi); if (!den) return false;
+        cw[j] ^= mul(X, div(evalP(Om, Xi), den)); found++;
+      }
+    }
+    return found === Ldeg;
+  }
+
+  // ---------- decode a sampled bit matrix ----------
+  const hamming = (a, b) => { let x = a ^ b, c = 0; while (x) { c += x & 1; x >>>= 1; } return c; };
+  function readFormat(get, s) {
+    let a = 0, b = 0;
+    const bitsA = []; for (let i = 0; i <= 5; i++) bitsA.push([8, i]); bitsA.push([8, 7], [8, 8], [7, 8]); for (let i = 9; i < 15; i++) bitsA.push([14 - i, 8]);
+    const bitsB = []; for (let i = 0; i < 8; i++) bitsB.push([s - 1 - i, 8]); for (let i = 8; i < 15; i++) bitsB.push([8, s - 15 + i]);
+    bitsA.forEach(([x, y], i) => { if (get(x, y)) a |= 1 << i; });
+    bitsB.forEach(([x, y], i) => { if (get(x, y)) b |= 1 << i; });
+    let best = null, bd = 99;
+    for (let e = 0; e < 4; e++) for (let m = 0; m < 8; m++) {
+      const f = formatBits(e, m), d = Math.min(hamming(f, a), hamming(f, b));
+      if (d < bd) { bd = d; best = { e, m }; }
+    }
+    return bd <= 3 ? best : null;
+  }
+  function decodeMatrix(get, s) {
+    const v = (s - 17) / 4;
+    if (v < 1 || v > 40 || v % 1) return null;
+    const f = readFormat(get, s); if (!f) return null;
+    const L = layout(v), order = dataOrder(L), binfo = blockInfo(v, f.e);
+    const total = binfo.reduce((t, b) => t + b.dataLen + b.ecc, 0);
+    const raw = new Array(total).fill(0);
+    for (let i = 0; i < total * 8; i++) {
+      const [x, y] = order[i]; let bit = get(x, y); if (MASKS[f.m](x, y)) bit = !bit;
+      if (bit) raw[i >> 3] |= 1 << (7 - (i & 7));
+    }
+    const blocks = binfo.map(b => ({ b, cw: [] }));
+    let k = 0;
+    const maxD = Math.max(...binfo.map(b => b.dataLen));
+    for (let i = 0; i < maxD; i++) for (const bl of blocks) if (i < bl.b.dataLen) bl.cw.push(raw[k++]);
+    for (let i = 0; i < binfo[0].ecc; i++) for (const bl of blocks) bl.cw.push(raw[k++]);
+    const data = [];
+    for (const bl of blocks) { if (!rsCorrect(bl.cw, bl.b.ecc)) return null; data.push(...bl.cw.slice(0, bl.b.dataLen)); }
+    return parseData(data, v);
+  }
+  function parseData(data, v) {
+    let pos = 0; const total = data.length * 8;
+    const read = n => { let r = 0; for (let i = 0; i < n; i++, pos++) r = (r << 1) | ((data[pos >> 3] >>> (7 - (pos & 7))) & 1); return r; };
+    let out = '';
+    while (pos + 4 <= total) {
+      const mode = read(4);
+      if (mode === 0) break;
+      if (mode === 1) {
+        let n = read(v < 10 ? 10 : v < 27 ? 12 : 14);
+        while (n >= 3) { out += String(read(10)).padStart(3, '0'); n -= 3; }
+        if (n === 2) out += String(read(7)).padStart(2, '0'); else if (n === 1) out += String(read(4));
+      } else if (mode === 2) {
+        let n = read(v < 10 ? 9 : v < 27 ? 11 : 13);
+        while (n >= 2) { const x = read(11); out += ALNUM[Math.floor(x / 45)] + ALNUM[x % 45]; n -= 2; }
+        if (n) out += ALNUM[read(6)];
+      } else if (mode === 4) {
+        const n = read(v < 10 ? 8 : 16), b = new Uint8Array(n);
+        for (let i = 0; i < n; i++) b[i] = read(8);
+        try { out += new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { out += String.fromCharCode(...b); }
+      } else if (mode === 7) { read(8); }
+      else break;
+    }
+    return out;
+  }
+
+  // ---------- image detection ----------
+  function binarize(gray, w, h) {
+    const B = 8, bw = Math.ceil(w / B), bh = Math.ceil(h / B), avg = new Float32Array(bw * bh);
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      let sum = 0, mn = 255, mx = 0, cnt = 0;
+      for (let y = by * B; y < Math.min(h, by * B + B); y++) for (let x = bx * B; x < Math.min(w, bx * B + B); x++) {
+        const p = gray[y * w + x]; sum += p; cnt++; if (p < mn) mn = p; if (p > mx) mx = p;
+      }
+      let a = sum / cnt;
+      if (mx - mn <= 24) {
+        a = mn / 2;
+        if (by > 0 && bx > 0) { const nb = (avg[(by - 1) * bw + bx] + 2 * avg[by * bw + bx - 1] + avg[(by - 1) * bw + bx - 1]) / 4; if (mn < nb) a = nb; }
+      }
+      avg[by * bw + bx] = a;
+    }
+    const out = new Uint8Array(w * h);
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      let s = 0, c = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const yy = Math.min(bh - 1, Math.max(0, by + dy)), xx = Math.min(bw - 1, Math.max(0, bx + dx)); s += avg[yy * bw + xx]; c++;
+      }
+      const t = s / c;
+      for (let y = by * B; y < Math.min(h, by * B + B); y++) for (let x = bx * B; x < Math.min(w, bx * B + B); x++) out[y * w + x] = gray[y * w + x] <= t ? 1 : 0;
+    }
+    return out;
+  }
+  function ratioOk(c, tol = 0.5) {
+    const t = c[0] + c[1] + c[2] + c[3] + c[4]; if (t < 7) return false;
+    const m = t / 7, v = m * tol;
+    return Math.abs(m - c[0]) < v && Math.abs(m - c[1]) < v && Math.abs(3 * m - c[2]) < 3 * v && Math.abs(m - c[3]) < v && Math.abs(m - c[4]) < v;
+  }
+  function findFinders(bin, w, h) {
+    const cands = [];
+    const D = (x, y) => x >= 0 && y >= 0 && x < w && y < h && bin[y * w + x] === 1;
+    const inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
+    function cross(cx, cy, dx, dy, maxC, orig) {
+      const c = [0, 0, 0, 0, 0]; let i = 0;
+      while (inside(cx - i * dx, cy - i * dy) && D(cx - i * dx, cy - i * dy)) { c[2]++; i++; }
+      if (!inside(cx - i * dx, cy - i * dy)) return null;
+      while (inside(cx - i * dx, cy - i * dy) && !D(cx - i * dx, cy - i * dy) && c[1] <= maxC) { c[1]++; i++; }
+      if (!inside(cx - i * dx, cy - i * dy) || c[1] > maxC) return null;
+      while (inside(cx - i * dx, cy - i * dy) && D(cx - i * dx, cy - i * dy) && c[0] <= maxC) { c[0]++; i++; }
+      if (c[0] > maxC) return null;
+      i = 1;
+      while (inside(cx + i * dx, cy + i * dy) && D(cx + i * dx, cy + i * dy)) { c[2]++; i++; }
+      if (!inside(cx + i * dx, cy + i * dy)) return null;
+      while (inside(cx + i * dx, cy + i * dy) && !D(cx + i * dx, cy + i * dy) && c[3] < maxC) { c[3]++; i++; }
+      if (!inside(cx + i * dx, cy + i * dy) || c[3] >= maxC) return null;
+      while (inside(cx + i * dx, cy + i * dy) && D(cx + i * dx, cy + i * dy) && c[4] < maxC) { c[4]++; i++; }
+      if (c[4] >= maxC) return null;
+      const t = c[0] + c[1] + c[2] + c[3] + c[4];
+      if (5 * Math.abs(t - orig) >= 2 * orig) return null;
+      if (!ratioOk(c)) return null;
+      return { off: i - c[4] - c[3] - c[2] / 2, t };
+    }
+    function handle(c, y, endX) {
+      const t = c[0] + c[1] + c[2] + c[3] + c[4];
+      let cx = endX - c[4] - c[3] - c[2] / 2;
+      const v = cross(Math.floor(cx), y, 0, 1, c[2] * 2, t); if (!v) return false;
+      const cy = y + v.off;
+      const hz = cross(Math.floor(cx), Math.floor(cy), 1, 0, c[2] * 2, t); if (!hz) return false;
+      cx = Math.floor(cx) + hz.off;
+      const ms = (hz.t + v.t) / 14;
+      for (const p of cands) {
+        if (Math.abs(cy - p.y) <= ms && Math.abs(cx - p.x) <= ms && Math.abs(ms - p.ms) <= Math.max(1, p.ms * 0.4)) {
+          const n = p.n + 1; p.x = (p.x * p.n + cx) / n; p.y = (p.y * p.n + cy) / n; p.ms = (p.ms * p.n + ms) / n; p.n = n; return true;
+        }
+      }
+      cands.push({ x: cx, y: cy, ms, n: 1 });
+      return true;
+    }
+    const step = Math.max(1, Math.floor(h / 400));
+    for (let y = 0; y < h; y += step) {
+      const c = [0, 0, 0, 0, 0]; let st = 0;
+      for (let x = 0; x < w; x++) {
+        if (bin[y * w + x]) { if (st & 1) st++; c[st]++; }
+        else if (!(st & 1)) {
+          if (st === 4) {
+            if (ratioOk(c)) handle(c, y, x);
+            c[0] = c[2]; c[1] = c[3]; c[2] = c[4]; c[3] = 1; c[4] = 0; st = 3;
+          } else { st++; c[st]++; }
+        } else c[st]++;
+      }
+      if (st === 4 && ratioOk(c)) handle(c, y, w);
+    }
+    return cands;
+  }
+  function pickTriples(cands) {
+    let pool = cands.filter(c => c.n >= 2);
+    if (pool.length < 3) pool = cands.slice();
+    pool.sort((a, b) => b.n - a.n); pool = pool.slice(0, 14);
+    const res = [], d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) for (let k = j + 1; k < pool.length; k++) {
+      const P = [pool[i], pool[j], pool[k]];
+      const ms = P.map(p => p.ms), mn = Math.min(...ms), mx = Math.max(...ms);
+      if (mx / mn > 1.8) continue;
+      const pairs = [[0, 1, 2], [0, 2, 1], [1, 2, 0]].map(([a, b, c]) => ({ a, b, c, d: d(P[a], P[b]) })).sort((x, y) => y.d - x.d);
+      const tl = P[pairs[0].c], A = P[pairs[0].a], Bp = P[pairs[0].b];
+      const d1 = d(tl, A), d2 = d(tl, Bp), hyp = pairs[0].d;
+      const avgMs = (ms[0] + ms[1] + ms[2]) / 3;
+      if (Math.min(d1, d2) / avgMs < 10) continue;
+      const score = Math.abs(d1 - d2) / Math.max(d1, d2) + Math.abs(hyp - Math.hypot(d1, d2)) / hyp + (mx - mn) / mx * 0.5;
+      if (score > 0.5) continue;
+      let tr = A, bl = Bp;
+      if ((tr.x - tl.x) * (bl.y - tl.y) - (tr.y - tl.y) * (bl.x - tl.x) < 0) { tr = Bp; bl = A; }
+      res.push({ tl, tr, bl, score });
+    }
+    res.sort((a, b) => a.score - b.score);
+    return res.slice(0, 4);
+  }
+  // homography mapping src quad (module coords) -> dst quad (image coords)
+  function homography(src, dst) {
+    const A = [], bb = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = dst[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); bb.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); bb.push(v);
+    }
+    const n = 8;
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      if (Math.abs(A[p][c]) < 1e-12) return null;
+      [A[c], A[p]] = [A[p], A[c]]; [bb[c], bb[p]] = [bb[p], bb[c]];
+      for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < n; k++) A[r][k] -= f * A[c][k]; bb[r] -= f * bb[c]; }
+    }
+    const h = bb.map((v, i) => v / A[i][i]);
+    return (x, y) => { const z = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / z, (h[3] * x + h[4] * y + h[5]) / z]; };
+  }
+  function findAlign(bin, w, h, est, ux, uy, ms) {
+    const D = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h && bin[y * w + x] === 1; };
+    const R = Math.ceil(ms * 8);
+    let best = -1, pts = [];
+    for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) {
+      const cx = est[0] + ox, cy = est[1] + oy; let sc = 0;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        const want = Math.max(Math.abs(i), Math.abs(j)) !== 1;
+        if (D(cx + i * ux[0] + j * uy[0], cy + i * ux[1] + j * uy[1]) === want) sc++;
+      }
+      if (sc > best) { best = sc; pts = [[cx, cy]]; } else if (sc === best) pts.push([cx, cy]);
+    }
+    if (best < 20) return null;
+    let sx = 0, sy = 0; for (const p of pts) { sx += p[0]; sy += p[1]; }
+    return [sx / pts.length, sy / pts.length];
+  }
+  function tryTriple(bin, w, h, T) {
+    const { tl, tr, bl } = T, ms = (tl.ms + tr.ms + bl.ms) / 3;
+    const dist = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(bl.x - tl.x, bl.y - tl.y)) / 2;
+    let d0 = Math.round(dist / ms) + 7;
+    switch (d0 & 3) { case 0: d0++; break; case 2: d0--; break; case 3: d0 -= 2; break; }
+    const dims = [d0, d0 + 4, d0 - 4, d0 + 8, d0 - 8].filter(d => d >= 21 && d <= 177);
+    const S = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h && bin[y * w + x] === 1; };
+    for (const dim of dims) {
+      const k = dim - 7;
+      const aff = (u, v) => [tl.x + (u - 3.5) / k * (tr.x - tl.x) + (v - 3.5) / k * (bl.x - tl.x), tl.y + (u - 3.5) / k * (tr.y - tl.y) + (v - 3.5) / k * (bl.y - tl.y)];
+      const ux = [(tr.x - tl.x) / k, (tr.y - tl.y) / k], uy = [(bl.x - tl.x) / k, (bl.y - tl.y) / k];
+      const quads = [];
+      if (dim > 21) {
+        const est = aff(dim - 6.5, dim - 6.5);
+        const al = findAlign(bin, w, h, est, ux, uy, Math.hypot(...ux));
+        if (al) quads.push([[dim - 6.5, dim - 6.5], al]);
+        quads.push([[dim - 6.5, dim - 6.5], est]);
+      } else quads.push([[dim - 3.5, dim - 3.5], aff(dim - 3.5, dim - 3.5)]);
+      for (const [src4, dst4] of quads) {
+        const H = homography([[3.5, 3.5], [dim - 3.5, 3.5], [3.5, dim - 3.5], src4], [[tl.x, tl.y], [tr.x, tr.y], [bl.x, bl.y], dst4]);
+        if (!H) continue;
+        const grid = [];
+        for (let y = 0; y < dim; y++) { const row = []; for (let x = 0; x < dim; x++) { const [px, py] = H(x + 0.5, y + 0.5); row.push(S(px, py)); } grid.push(row); }
+        const r = decodeMatrix((x, y) => grid[y][x], dim);
+        if (r !== null) return r;
+        const rT = decodeMatrix((x, y) => grid[x][y], dim); // mirrored
+        if (rT !== null) return rT;
+      }
+    }
+    return null;
+  }
+  function decodeImage(rgba, w, h) {
+    const g = new Uint8Array(w * h);
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8;
+    for (const invert of [false, true]) {
+      const bin = binarize(g, w, h);
+      if (invert) for (let i = 0; i < bin.length; i++) bin[i] ^= 1;
+      const triples = pickTriples(findFinders(bin, w, h));
+      for (const T of triples) { const r = tryTriple(bin, w, h, T); if (r !== null) return r; }
+    }
+    return null;
+  }
+  function capacityBytes(v, eclName = 'M') {
+    const e = 'LMQH'.indexOf(eclName), bits = dataCodewords(v, e) * 8 - 4 - (v < 10 ? 9 : v < 27 ? 11 : 13);
+    const chars = Math.floor(bits / 11) * 2 + (bits % 11 >= 6 ? 1 : 0);
+    return Math.floor(chars / 3) * 2 + (chars % 3 === 2 ? 1 : 0);
+  }
+  return { capacityBytes, encode, toCanvas, decodeImage, _rs: { rsCorrect, rsRemainder, rsDivisor }, _decodeMatrix: decodeMatrix };
+})();
+</script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const toastEl = $('toast'); let toastT;
+function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2600); }
+function setStatus(msg, kind = '') { const s = $('status'); s.textContent = msg; s.className = 'status' + (kind ? ' ' + kind : ''); }
+const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+
+// ---------- 信号データ（SDP）を短く符号化 ----------
+const B45 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+function b45enc(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 2) {
+    if (i + 1 < u8.length) { const n = u8[i] * 256 + u8[i + 1]; s += B45[n % 45] + B45[Math.floor(n / 45) % 45] + B45[Math.floor(n / 2025)]; }
+    else { const n = u8[i]; s += B45[n % 45] + B45[Math.floor(n / 45)]; }
+  }
+  return s;
+}
+function b45dec(s) {
+  const out = [];
+  for (let i = 0; i < s.length; i += 3) {
+    const v = [...s.slice(i, i + 3)].map(ch => { const k = B45.indexOf(ch); if (k < 0) throw new Error('b45'); return k; });
+    if (v.length === 3) { const n = v[0] + v[1] * 45 + v[2] * 2025; if (n > 65535) throw new Error('b45'); out.push(n >> 8, n & 255); }
+    else if (v.length === 2) { const n = v[0] + v[1] * 45; if (n > 255) throw new Error('b45'); out.push(n); }
+    else throw new Error('b45');
+  }
+  return new Uint8Array(out);
+}
+const b64urlEnc = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64urlDec = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+
+function parseSdp(sdp) {
+  const get = re => { const m = sdp.match(re); return m ? m[1] : null; };
+  const fp = sdp.match(/a=fingerprint:(\S+) ([0-9A-Fa-f:]+)/);
+  const seen = new Set(), cands = [];
+  for (const m of sdp.matchAll(/a=candidate:\S+ (\d+) (\S+) \d+ (\S+) (\d+) typ (\S+)/g)) {
+    if (m[1] !== '1' || m[2].toLowerCase() !== 'udp' || m[5] !== 'host') continue;
+    const key = m[3] + ' ' + m[4]; if (seen.has(key)) continue; seen.add(key);
+    cands.push({ addr: m[3], port: +m[4] });
+  }
+  const rank = a => /^\d+\.\d+\.\d+\.\d+$/.test(a) ? 0 : /\.local$/i.test(a) ? 1 : 2;
+  cands.sort((a, b) => rank(a.addr) - rank(b.addr));
+  return { ufrag: get(/a=ice-ufrag:(\S+)/), pwd: get(/a=ice-pwd:(\S+)/), fpAlg: fp && fp[1].toLowerCase(), fp: fp && fp[2], setup: get(/a=setup:(\w+)/) || 'actpass', cands: cands.slice(0, 8) };
+}
+function ipv6Bytes(a) {
+  const [h, t] = a.split('::'); const hp = h ? h.split(':') : [], tp = t !== undefined ? (t ? t.split(':') : []) : [];
+  const parts = t !== undefined ? [...hp, ...Array(8 - hp.length - tp.length).fill('0'), ...tp] : hp;
+  if (parts.length !== 8) return null;
+  const b = []; for (const p of parts) { const v = parseInt(p, 16); if (isNaN(v)) return null; b.push(v >> 8, v & 255); } return b;
+}
+function ipv6Str(b) { const p = []; for (let i = 0; i < 16; i += 2) p.push(((b[i] << 8) | b[i + 1]).toString(16)); return p.join(':'); }
+const SETUPS = ['actpass', 'active', 'passive'];
+function pack(kind, sid, info) {
+  const b = [0xF0 | kind, ...sid, Math.max(0, SETUPS.indexOf(info.setup))];
+  const str = s => { const e = new TextEncoder().encode(s); b.push(e.length, ...e); };
+  str(info.ufrag); str(info.pwd);
+  const fpb = info.fp.split(':').map(h => parseInt(h, 16)); b.push(fpb.length, ...fpb);
+  const cs = [];
+  for (const c of info.cands) {
+    const port = [c.port >> 8, c.port & 255];
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(c.addr)) cs.push([4, ...c.addr.split('.').map(Number), ...port]);
+    else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.local$/i.test(c.addr)) cs.push([1, ...c.addr.slice(0, 36).replace(/-/g, '').match(/../g).map(h => parseInt(h, 16)), ...port]);
+    else if (c.addr.includes(':')) { const v = ipv6Bytes(c.addr); if (v) cs.push([6, ...v, ...port]); }
+    else { const e = new TextEncoder().encode(c.addr); if (e.length < 64) cs.push([2, e.length, ...e, ...port]); }
+  }
+  b.push(cs.length); for (const c of cs) b.push(...c);
+  return new Uint8Array(b);
+}
+function unpack(u8) {
+  let p = 0; const rd = () => { if (p >= u8.length) throw new Error('short'); return u8[p++]; };
+  const h = rd(); if ((h & 0xF0) !== 0xF0) throw new Error('magic');
+  const kind = h & 15, sid = [rd(), rd(), rd(), rd()], setup = SETUPS[rd()] || 'actpass';
+  const str = () => { const n = rd(); const s = u8.slice(p, p + n); p += n; return new TextDecoder().decode(s); };
+  const ufrag = str(), pwd = str();
+  const fl = rd(), fpb = u8.slice(p, p + fl); p += fl;
+  const fpAlg = { 32: 'sha-256', 48: 'sha-384', 64: 'sha-512' }[fl] || 'sha-256';
+  const fp = [...fpb].map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(':');
+  const n = rd(), cands = [];
+  for (let i = 0; i < n; i++) {
+    const t = rd(); let addr;
+    if (t === 4) addr = [rd(), rd(), rd(), rd()].join('.');
+    else if (t === 1) { const hx = [...u8.slice(p, p + 16)].map(x => x.toString(16).padStart(2, '0')).join(''); p += 16; addr = `${hx.slice(0, 8)}-${hx.slice(8, 12)}-${hx.slice(12, 16)}-${hx.slice(16, 20)}-${hx.slice(20)}.local`; }
+    else if (t === 6) { addr = ipv6Str(u8.slice(p, p + 16)); p += 16; }
+    else if (t === 2) addr = str();
+    else throw new Error('cand');
+    cands.push({ addr, port: (rd() << 8) | rd() });
+  }
+  if (!ufrag || !pwd || fl < 20) throw new Error('bad');
+  return { kind, sid, setup, ufrag, pwd, fpAlg, fp, cands };
+}
+function buildSdp(info) {
+  const L = ['v=0', `o=- ${Date.now()}${Math.floor(Math.random() * 1000)} 2 IN IP4 127.0.0.1`, 's=-', 't=0 0', 'a=group:BUNDLE 0', 'a=msid-semantic: WMS',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0'];
+  info.cands.forEach((c, i) => L.push(`a=candidate:${i + 1} 1 udp ${2122260223 - i * 256} ${c.addr} ${c.port} typ host generation 0`));
+  L.push(`a=ice-ufrag:${info.ufrag}`, `a=ice-pwd:${info.pwd}`, 'a=ice-options:trickle', `a=fingerprint:${info.fpAlg} ${info.fp}`,
+    `a=setup:${info.setup}`, 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144');
+  return L.join('\r\n') + '\r\n';
+}
+function decodeCode(text) {
+  text = String(text || '');
+  const t = text.trim();
+  const u8 = t.startsWith('#') ? b64urlDec(t.slice(1)) : b45dec(text.replace(/^\s+/, '').replace(/[\r\n]+/g, ''));
+  return unpack(u8);
+}
+
+// ---------- WebRTC ----------
+let pc = null, dc = null, role = null, sid = null, connected = false, connTimer = null, wakeLock = null;
+function newPeer() {
+  pc = new RTCPeerConnection({ iceServers: [] });
+  dc = pc.createDataChannel('ft', { negotiated: true, id: 0, ordered: true });
+  dc.binaryType = 'arraybuffer';
+  dc.onopen = onOpen;
+  dc.onclose = () => onLost('切断されました');
+  dc.onmessage = onMessage;
+  pc.onconnectionstatechange = () => {
+    const s = pc && pc.connectionState;
+    if (s === 'failed') { if (connected) onLost('接続が切れました'); else failHint(); }
+    if (s === 'connecting' && !connected) setStatus('接続しています…');
+  };
+}
+function waitGather() {
+  return new Promise(res => {
+    if (pc.iceGatheringState === 'complete') return res();
+    const t = setTimeout(res, 3500);
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+  });
+}
+function localPayload(kind) {
+  const info = parseSdp(pc.localDescription.sdp);
+  if (!info.ufrag || !info.fp) throw new Error('SDPの解析に失敗しました');
+  if (!info.cands.length) throw new Error('ネットワークが見つかりません。Wi‑Fiまたはテザリングに接続してください。');
+  return pack(kind, sid, info);
+}
+function showCode(u8, title, sub) {
+  const txt = b45enc(u8);
+  const q = QR.encode(txt, 'M');
+  const scale = Math.max(4, Math.floor(680 / (q.size + 8)));
+  QR.toCanvas(q, $('qr'), scale, 4);
+  $('codeOut').value = '#' + b64urlEnc(u8);
+  $('showTitle').firstChild.nodeValue = title;
+  $('showSub').textContent = sub || '';
+  $('showPane').classList.remove('hidden');
+}
+function failHint() {
+  setStatus('接続できませんでした。2台が同じWi‑Fi（またはテザリング）につながっているか確認し、「最初からやり直す」を押してください。公共Wi‑Fiでは端末間の通信が禁止されていることがあります。', 'err');
+}
+
+async function startHost() {
+  role = 'host'; sid = Array.from(crypto.getRandomValues(new Uint8Array(4)));
+  openFlow();
+  $('scanTitle').firstChild.nodeValue = '相手に表示されたQRを読み取る';
+  $('scanSub').textContent = '相手がこちらのQRを読み取ると、相手側に新しいQRが表示されます。';
+  $('scanPane').classList.remove('hidden');
+  setStatus('準備中…');
+  await scanner.start();   // カメラ許可を先に取る（ローカル接続の精度が上がるため）
+  try {
+    newPeer();
+    await pc.setLocalDescription(await pc.createOffer());
+    await waitGather();
+    showCode(localPayload(1), 'このQRを相手に読み取ってもらう', '相手の端末で「B 相手のQRを読み取る」を選んでください。');
+    setStatus('① 相手にこのQRを読み取ってもらい、② 相手に表示されたQRをこちらのカメラで読み取ってください。');
+  } catch (e) { setStatus(e.message || String(e), 'err'); }
+}
+async function startGuest() {
+  role = 'guest';
+  openFlow();
+  $('scanTitle').firstChild.nodeValue = '相手のQRを読み取る';
+  $('scanSub').textContent = '相手の端末で「A 接続を始める」を押してください。';
+  $('scanPane').classList.remove('hidden');
+  setStatus('相手の端末に表示されたQRをカメラに映してください。');
+  await scanner.start();
+}
+let handling = false;
+async function onCode(text) {
+  if (handling || connected) return;
+  let info;
+  try { info = decodeCode(text); } catch { toast('このQR／コードは接続用ではありません'); return; }
+  handling = true;
+  try {
+    if (role === 'guest') {
+      if (info.kind !== 1) { toast('相手側で「A 接続を始める」を押したときのQRを読み取ってください'); return; }
+      scanner.stop(); $('scanPane').classList.add('hidden');
+      sid = info.sid;
+      setStatus('読み取りました。応答を作成中…');
+      newPeer();
+      await pc.setRemoteDescription({ type: 'offer', sdp: buildSdp(info) });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await waitGather();
+      showCode(localPayload(2), 'このQRを相手に読み取ってもらう', '相手の端末のカメラでこのQRを読み取ってください。');
+      setStatus('相手がこのQRを読み取ると接続されます…');
+      clearTimeout(connTimer); connTimer = setTimeout(() => { if (!connected) failHint(); }, 90000);
+    } else if (role === 'host') {
+      if (info.kind === 1) { toast('相手も「A 接続を始める」になっています。相手は「B」を選んでください'); return; }
+      if (info.sid.join() !== sid.join()) { toast('別の接続のQRです。相手の最新のQRを読み取ってください'); return; }
+      if (!pc || pc.signalingState !== 'have-local-offer') return;
+      scanner.stop();
+      setStatus('読み取りました。接続しています…');
+      await pc.setRemoteDescription({ type: 'answer', sdp: buildSdp(info) });
+      clearTimeout(connTimer); connTimer = setTimeout(() => { if (!connected) failHint(); }, 20000);
+    }
+  } catch (e) {
+    setStatus('エラー: ' + (e.message || e), 'err');
+  } finally { handling = false; }
+}
+
+// ---------- QR スキャナ ----------
+function makeScanner(video, msgEl, onResult, delay) {
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  let stream = null, running = false, detector = null, alt = 0, busy = false;
+  async function initDetector() {
+    try {
+      if ('BarcodeDetector' in window) {
+        const f = await BarcodeDetector.getSupportedFormats();
+        if (f.includes('qr_code')) detector = new BarcodeDetector({ formats: ['qr_code'] });
+      }
+    } catch { detector = null; }
+  }
+  async function start() {
+    stop(); msgEl.textContent = 'カメラを起動中…';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msgEl.textContent = 'この環境ではカメラが使えません'; return false; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch (e) { msgEl.textContent = 'カメラを使用できません（ブラウザの設定でカメラを許可してください）'; return false; }
+    video.srcObject = stream;
+    try { await video.play(); } catch {}
+    await initDetector();
+    running = true; msgEl.textContent = 'QRを枠の中に映してください';
+    loop();
+    return true;
+  }
+  function stop() { running = false; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } video.srcObject = null; }
+  async function loop() {
+    if (!running) return;
+    if (!busy && video.readyState >= 2 && video.videoWidth) {
+      busy = true;
+      try { const r = await scanFrame(); if (r) onResult(r); } catch {}
+      busy = false;
+    }
+    setTimeout(loop, delay);
+  }
+  async function scanFrame() {
+    if (detector) {
+      const codes = await detector.detect(video);
+      if (codes.length) return codes[0].rawValue;
+      if (alt++ % 3) return null; // ときどき自前デコーダも試す
+    }
+    const vw = video.videoWidth, vh = video.videoHeight;
+    let sx = 0, sy = 0, sw = vw, sh = vh;
+    if (alt++ % 2) { sw = Math.round(vw * 0.7); sh = Math.round(vh * 0.7); sx = (vw - sw) >> 1; sy = (vh - sh) >> 1; }
+    const k = Math.min(1, 800 / Math.max(sw, sh)), w = Math.round(sw * k), h = Math.round(sh * k);
+    cv.width = w; cv.height = h; ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+    return QR.decodeImage(ctx.getImageData(0, 0, w, h).data, w, h);
+  }
+  return { start, stop };
+}
+const scanner = makeScanner($('video'), $('scanMsg'), t => onCode(t), 120);
+function decodeImageFile(file) {
+  return new Promise(res => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = async () => {
+      URL.revokeObjectURL(url);
+      const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+      if ('BarcodeDetector' in window) { try { const d = new BarcodeDetector({ formats: ['qr_code'] }); const c = await d.detect(img); if (c.length) return res(c[0].rawValue); } catch {} }
+      for (const max of [800, 1200, 1600, 500]) {
+        const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+        cv.width = w; cv.height = h; ctx.drawImage(img, 0, 0, w, h);
+        const r = QR.decodeImage(ctx.getImageData(0, 0, w, h).data, w, h); if (r) return res(r);
+      }
+      res(null);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+    img.src = url;
+  });
+}
+
+// ---------- 画面遷移 ----------
+function openFlow() { $('pick').classList.add('hidden'); $('flow').classList.remove('hidden'); $('showPane').classList.add('hidden'); $('scanPane').classList.add('hidden'); }
+function resetAll() {
+  scanner.stop(); clearTimeout(connTimer);
+  try { dc && dc.close(); } catch {} try { pc && pc.close(); } catch {}
+  pc = dc = null; role = null; sid = null; connected = false; handling = false;
+  sendQueue.length = 0; sending = false; cur = null;
+  $('flow').classList.add('hidden'); $('pick').classList.remove('hidden');
+  $('connectSec').classList.remove('hidden'); $('xferSec').classList.add('hidden');
+  $('codeIn').value = '';
+  releaseWake();
+}
+function deviceName() {
+  const u = navigator.userAgent;
+  if (/iPhone/.test(u)) return 'iPhone'; if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(u)) return /Mobile/.test(u) ? 'Androidスマホ' : 'Androidタブレット';
+  if (/Windows/.test(u)) return 'Windows PC'; if (/Macintosh/.test(u)) return 'Mac'; if (/CrOS/.test(u)) return 'Chromebook'; if (/Linux/.test(u)) return 'Linux PC';
+  return '相手の端末';
+}
+async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
+function releaseWake() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => { if (connected && document.visibilityState === 'visible') keepAwake(); });
+
+function onOpen() {
+  connected = true; clearTimeout(connTimer); scanner.stop();
+  dc.bufferedAmountLowThreshold = 1 << 20;
+  dc.send(JSON.stringify({ t: 'hello', name: deviceName() }));
+  $('connectSec').classList.add('hidden'); $('xferSec').classList.remove('hidden');
+  $('peerDot').classList.remove('off'); $('peerState').textContent = '接続中（直接通信）'; $('btnClose').textContent = '切断';
+  keepAwake();
+  toast('接続しました');
+}
+function onLost(msg) {
+  if (!connected) return;
+  connected = false;
+  $('peerDot').classList.add('off'); $('peerState').textContent = msg + '。再接続するには「最初から」を押してください。';
+  $('btnClose').textContent = '最初から';
+  if (cur) { cur.el.st.textContent = '中断されました'; cur.el.st.classList.add('err'); cur = null; }
+  for (const it of sendQueue) { it.el.st.textContent = '送信できませんでした'; it.el.st.classList.add('err'); }
+  sendQueue.length = 0;
+  releaseWake();
+}
+
+// ---------- 転送 ----------
+let nextId = 1, sendQueue = [], sending = false, cur = null;
+function addItem(dir, name, sub, isText) {
+  const li = document.createElement('li');
+  li.innerHTML = `<div class="dir ${dir}">${dir === 'up' ? '↑' : '↓'}</div><div class="info"><div class="${isText ? 'text' : 'name'}"></div><div class="st"></div>${isText ? '' : '<div class="bar"><i></i></div>'}</div>`;
+  const el = { li, name: li.querySelector(isText ? '.text' : '.name'), st: li.querySelector('.st'), bar: li.querySelector('.bar') };
+  el.name.textContent = name; el.st.textContent = sub;
+  $('list').prepend(li);
+  return el;
+}
+function setProg(el, done, total, t0) {
+  const pct = total ? done / total * 100 : 100;
+  if (el.bar) el.bar.firstChild.style.width = pct.toFixed(1) + '%';
+  const sec = (performance.now() - t0) / 1000, sp = sec > 0.3 ? done / sec : 0;
+  el.st.textContent = `${fmtSize(done)} / ${fmtSize(total)}（${pct.toFixed(0)}%）` + (sp ? ` ・ ${fmtSize(sp)}/s` : '');
+}
+function queueFiles(files) {
+  if (!connected) { toast('まだ接続されていません'); return; }
+  for (const f of files) {
+    const it = { id: nextId++, file: f };
+    it.el = addItem('up', f.name, `${fmtSize(f.size)} ・ 送信待ち`);
+    sendQueue.push(it);
+  }
+  pump();
+}
+const waitLow = () => new Promise(r => { const h = () => { dc.removeEventListener('bufferedamountlow', h); clearInterval(iv); r(); }; const iv = setInterval(() => { if (!dc || dc.readyState !== 'open' || dc.bufferedAmount <= dc.bufferedAmountLowThreshold) h(); }, 200); dc.addEventListener('bufferedamountlow', h); });
+const pendingAck = new Map();
+async function pump() {
+  if (sending) return; sending = true;
+  try {
+    while (sendQueue.length && connected) {
+      const it = sendQueue[0], f = it.file, el = it.el;
+      dc.send(JSON.stringify({ t: 'file', id: it.id, name: f.name, size: f.size, mime: f.type || '' }));
+      const max = (pc.sctp && pc.sctp.maxMessageSize) || 65536, CH = Math.min(65536, max);
+      const t0 = performance.now(); let off = 0, lastUi = 0;
+      while (off < f.size) {
+        const buf = await f.slice(off, off + 4 * 1048576).arrayBuffer();
+        for (let p = 0; p < buf.byteLength; p += CH) {
+          if (!connected || dc.readyState !== 'open') throw new Error('closed');
+          if (dc.bufferedAmount > 8 * 1048576) await waitLow();
+          dc.send(buf.slice(p, p + CH));
+        }
+        off += buf.byteLength;
+        const now = performance.now();
+        if (now - lastUi > 200) { lastUi = now; setProg(el, Math.max(0, off - dc.bufferedAmount), f.size, t0); }
+      }
+      dc.send(JSON.stringify({ t: 'done', id: it.id }));
+      sendQueue.shift();
+      el.st.textContent = '相手の受信完了を待っています…';
+      pendingAck.set(it.id, { el, size: f.size, t0 });
+    }
+  } catch (e) { /* 切断時は onLost で表示 */ }
+  sending = false;
+}
+function onMessage(ev) {
+  const d = ev.data;
+  if (typeof d !== 'string') {
+    if (!cur) return;
+    cur.parts.push(d); cur.got += d.byteLength;
+    const now = performance.now();
+    if (now - cur.lastUi > 200) { cur.lastUi = now; setProg(cur.el, cur.got, cur.size, cur.t0); }
+    return;
+  }
+  let m; try { m = JSON.parse(d); } catch { return; }
+  if (m.t === 'hello') { $('peerName').textContent = String(m.name || '相手の端末').slice(0, 40); }
+  else if (m.t === 'file') {
+    cur = { id: m.id, name: String(m.name || 'file'), size: +m.size || 0, mime: String(m.mime || ''), parts: [], got: 0, t0: performance.now(), lastUi: 0 };
+    cur.el = addItem('down', cur.name, `${fmtSize(cur.size)} ・ 受信中`);
+  } else if (m.t === 'done') {
+    if (!cur || cur.id !== m.id) return;
+    const c = cur; cur = null;
+    const blob = new Blob(c.parts, { type: c.mime || 'application/octet-stream' }); c.parts = null;
+    dc.send(JSON.stringify({ t: 'ack', id: m.id, size: blob.size }));
+    finishRecv(c, blob);
+  } else if (m.t === 'ack') {
+    const p = pendingAck.get(m.id); if (!p) return; pendingAck.delete(m.id);
+    if (p.el.bar) { p.el.bar.firstChild.style.width = '100%'; p.el.bar.classList.add('done'); }
+    const sec = (performance.now() - p.t0) / 1000;
+    p.el.st.textContent = `${fmtSize(p.size)} ・ 送信完了` + (sec > 0.3 ? `（${fmtSize(p.size / sec)}/s）` : '');
+  } else if (m.t === 'text') {
+    const el = addItem('down', String(m.text), '受信したテキスト', true);
+    const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '4px';
+    const cp = document.createElement('button'); cp.className = 'btn sub small'; cp.textContent = 'コピー';
+    cp.onclick = () => copyText(String(m.text));
+    row.append(cp); el.li.querySelector('.info').append(row);
+  }
+}
+function finishRecv(c, blob) {
+  const el = c.el, url = URL.createObjectURL(blob);
+  if (el.bar) { el.bar.firstChild.style.width = '100%'; el.bar.classList.add('done'); }
+  const sec = (performance.now() - c.t0) / 1000;
+  el.st.textContent = `${fmtSize(blob.size)} ・ 受信完了` + (sec > 0.3 ? `（${fmtSize(blob.size / sec)}/s）` : '') + (blob.size !== c.size ? ' ※サイズ不一致' : '');
+  if (blob.size !== c.size) el.st.classList.add('err');
+  if (/^image\//.test(c.mime) && blob.size < 60 * 1048576) {
+    const im = document.createElement('img'); im.className = 'thumb'; im.src = url; im.alt = '';
+    el.li.insertBefore(im, el.li.querySelector('.info'));
+  }
+  const a = document.createElement('a'); a.className = 'btn small'; a.textContent = '保存'; a.href = url; a.download = c.name;
+  el.li.append(a);
+}
+function sendText() {
+  const t = $('msgIn').value; if (!t.trim()) return;
+  if (!connected) { toast('まだ接続されていません'); return; }
+  dc.send(JSON.stringify({ t: 'text', text: t }));
+  addItem('up', t, '送信したテキスト', true);
+  $('msgIn').value = '';
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('コピーしました'); }
+  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.append(ta); ta.select(); try { document.execCommand('copy'); toast('コピーしました'); } catch { toast('コピーできませんでした'); } ta.remove(); }
+}
+
+// ---------- イベント ----------
+if (!window.RTCPeerConnection) {
+  $('pick').innerHTML = '<div class="status err">このブラウザはWebRTCに対応していないため使えません。Chrome / Safari / Edge / Firefox の最新版で開いてください。</div>';
+}
+$('btnHost').onclick = () => startHost();
+$('btnGuest').onclick = () => startGuest();
+$('btnReset').onclick = resetAll;
+$('btnClose').onclick = () => { if (connected && !confirm('切断しますか？')) return; resetAll(); };
+$('btnCopy').onclick = () => copyText($('codeOut').value);
+$('btnCodeIn').onclick = () => onCode($('codeIn').value);
+$('photo').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  toast('読み取り中…');
+  const r = await decodeImageFile(f);
+  if (r) onCode(r); else toast('写真からQRを読み取れませんでした');
+};
+const drop = $('drop'), fileIn = $('fileIn');
+drop.onclick = () => fileIn.click();
+fileIn.onchange = () => { queueFiles([...fileIn.files]); fileIn.value = ''; };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => queueFiles([...e.dataTransfer.files]));
+$('btnSendText').onclick = sendText;
+$('msgIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendText(); });
+window.addEventListener('beforeunload', e => { if (connected && (sending || cur)) { e.preventDefault(); e.returnValue = ''; } });
+
+
+// =====================================================================
+// QR ストリーム転送（ネットワーク不要）
+// =====================================================================
+const QS_MAGIC = 0xC7, QS_HDR = 19;
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const cdfCache = new Map();
+function solitonCdf(K) {
+  if (cdfCache.has(K)) return cdfCache.get(K);
+  const c = 0.1, delta = 0.5, R = Math.max(1, c * Math.log(K / delta) * Math.sqrt(K)), spike = Math.max(1, Math.min(K, Math.round(K / R)));
+  const p = new Float64Array(K + 1);
+  for (let d = 1; d <= K; d++) {
+    p[d] = d === 1 ? 1 / K : 1 / (d * (d - 1));
+    if (d < spike) p[d] += R / (d * K); else if (d === spike) p[d] += R * Math.log(R / delta) / K;
+  }
+  let s = 0; for (let d = 1; d <= K; d++) s += Math.max(0, p[d]);
+  const cdf = new Float64Array(K + 1); let acc = 0;
+  for (let d = 1; d <= K; d++) { acc += Math.max(0, p[d]) / s; cdf[d] = acc; }
+  cdfCache.set(K, cdf); return cdf;
+}
+function ltIndices(seed, N) {
+  if (seed < N) return [seed];
+  const r = rng(Math.imul(seed, 2654435761) ^ N), cdf = solitonCdf(N), u = r();
+  let d = 1; while (d < N && cdf[d] < u) d++;
+  const set = new Set(); while (set.size < d) set.add(Math.floor(r() * N));
+  return [...set];
+}
+async function gz(u8, dir) {
+  const S = dir === 'c' ? CompressionStream : DecompressionStream;
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new S('gzip'))).arrayBuffer());
+}
+async function buildStream(files) {
+  const enc = new TextEncoder(), head = [];
+  const u16 = n => [n >> 8 & 255, n & 255], u32 = n => [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255];
+  head.push(...u16(files.length));
+  for (const f of files) {
+    const nm = enc.encode(f.name).slice(0, 1000), mt = enc.encode(f.type || '').slice(0, 200);
+    head.push(...u16(nm.length), ...nm, mt.length, ...mt, ...u32(f.size));
+  }
+  const total = head.length + files.reduce((s, f) => s + f.size, 0);
+  const raw = new Uint8Array(total); raw.set(head, 0);
+  let off = head.length;
+  for (const f of files) { raw.set(new Uint8Array(await f.arrayBuffer()), off); off += f.size; }
+  let body = raw, flag = 0;
+  if (window.CompressionStream) { try { const z = await gz(raw, 'c'); if (z.length < raw.length * 0.95) { body = z; flag = 1; } } catch {} }
+  const out = new Uint8Array(body.length + 1); out[0] = flag; out.set(body, 1);
+  return out;
+}
+async function parseStream(u8) {
+  let body = u8.subarray(1);
+  if (u8[0] === 1) body = await gz(body, 'd');
+  const dec = new TextDecoder(); let p = 0;
+  const u16 = () => { const v = body[p] << 8 | body[p + 1]; p += 2; return v; };
+  const u32 = () => { const v = (body[p] << 24 | body[p + 1] << 16 | body[p + 2] << 8 | body[p + 3]) >>> 0; p += 4; return v; };
+  const n = u16(), metas = [];
+  for (let i = 0; i < n; i++) { const nl = u16(); const name = dec.decode(body.subarray(p, p + nl)); p += nl; const ml = body[p++]; const mime = dec.decode(body.subarray(p, p + ml)); p += ml; metas.push({ name, mime, size: u32() }); }
+  return metas.map(m => { const b = new Blob([body.subarray(p, p + m.size)], { type: m.mime || 'application/octet-stream' }); p += m.size; return { ...m, blob: b }; });
+}
+
+// ---- 送信側 ----
+const qs = { data: null, files: null, sid: 0, bs: 0, N: 0, crc: 0, seq: 0, timer: null, paused: false, fps: 6, ver: 14, frames: 0, t0: 0 };
+function qsConfigure() {
+  if (!qs.data) return;
+  qs.bs = QR.capacityBytes(qs.ver, 'M') - QS_HDR;
+  qs.N = Math.max(1, Math.ceil(qs.data.length / qs.bs));
+  qs.sid = crypto.getRandomValues(new Uint32Array(1))[0];
+  qs.seq = 0; qs.frames = 0; qs.t0 = performance.now();
+  qs.blocks = []; for (let i = 0; i < qs.N; i++) { const b = new Uint8Array(qs.bs); b.set(qs.data.subarray(i * qs.bs, (i + 1) * qs.bs)); qs.blocks.push(b); }
+  const secs = qs.N * 1.6 / Math.min(qs.fps, 5);
+  $('qSendInfo').textContent = `${qs.files.length}個のファイル・${fmtSize(qs.files.reduce((s, f) => s + f.size, 0))}（送信データ ${fmtSize(qs.data.length)}／${qs.N}ブロック）・目安 ${secs < 90 ? Math.ceil(secs) + '秒' : Math.ceil(secs / 60) + '分'}前後`;
+}
+function qsFrame() {
+  const seed = qs.seq;
+  qs.seq++;
+  const idx = ltIndices(seed, qs.N), blk = new Uint8Array(qs.bs);
+  for (const i of idx) { const b = qs.blocks[i]; for (let k = 0; k < qs.bs; k++) blk[k] ^= b[k]; }
+  const f = new Uint8Array(QS_HDR + qs.bs), L = qs.data.length;
+  f[0] = QS_MAGIC; f.set([qs.sid >>> 24, qs.sid >>> 16 & 255, qs.sid >>> 8 & 255, qs.sid & 255], 1);
+  f.set([L >>> 24, L >>> 16 & 255, L >>> 8 & 255, L & 255], 5); f.set([qs.bs >> 8, qs.bs & 255], 9);
+  f.set([qs.crc >>> 24, qs.crc >>> 16 & 255, qs.crc >>> 8 & 255, qs.crc & 255], 11);
+  f.set([seed >>> 24, seed >>> 16 & 255, seed >>> 8 & 255, seed & 255], 15);
+  f.set(blk, QS_HDR);
+  const q = QR.encode(b45enc(f), 'M');
+  const cvs = $('qAnim'), scale = Math.max(3, Math.floor(900 / (q.size + 8)));
+  QR.toCanvas(q, cvs, scale, 4);
+  qs.frames++;
+  if (qs.frames % 5 === 0) {
+    const pass = qs.seq <= qs.N ? `1周目 ${qs.seq}/${qs.N}` : `追加データ送信中（${qs.seq - qs.N}コマ）`;
+    $('qSendStat').textContent = `表示中: ${pass}`;
+  }
+}
+function qsSchedule() {
+  clearInterval(qs.timer);
+  if (!qs.paused && qs.data) qs.timer = setInterval(qsFrame, 1000 / qs.fps);
+}
+async function qsStart(files) {
+  if (!files.length) return;
+  $('qSendPick').classList.add('hidden'); $('qSendRun').classList.remove('hidden');
+  $('qSendStat').textContent = 'データを準備中…';
+  try {
+    qs.files = files; qs.data = await buildStream(files); qs.crc = crc32(qs.data);
+  } catch (e) { $('qSendStat').textContent = 'ファイルを読み込めませんでした: ' + (e.message || e); return; }
+  if (qs.data.length > 30 * 1048576) toast('かなり大きなデータです。完了まで長時間かかります');
+  qsConfigure(); qs.paused = false; $('qPause').disabled = false; $('qPause').textContent = '一時停止';
+  qsFrame(); qsSchedule(); keepAwake();
+}
+function qsStop() { clearInterval(qs.timer); qs.timer = null; qs.data = null; qs.files = null; qs.blocks = null; }
+
+// ---- 受信側 ----
+let qr_ = null; // 受信状態
+const qScanner = makeScanner($('qVideo'), $('qScanMsg'), t => qrOnFrame(t), 0);
+function qrReset() { qr_ = null; $('qBar').style.width = '0'; $('qBar').parentNode.classList.remove('done'); }
+function qrOnFrame(text) {
+  let f; try { f = b45dec(text); } catch { return; }
+  if (f.length <= QS_HDR || f[0] !== QS_MAGIC) { if (!qr_ || !qr_.done) $('qRecvStat').textContent = 'このQRは転送用ではありません'; return; }
+  const g32 = o => (f[o] << 24 | f[o + 1] << 16 | f[o + 2] << 8 | f[o + 3]) >>> 0;
+  const sid = g32(1), len = g32(5), bs = f[9] << 8 | f[10], crc = g32(11), seed = g32(15);
+  if (bs !== f.length - QS_HDR || !len) return;
+  if (!qr_ || qr_.sid !== sid) {
+    if (qr_ && qr_.done) return; // 完了後は別送信を無視（最初に戻るで再開）
+    const N = Math.ceil(len / bs);
+    qr_ = { sid, len, bs, crc, N, blocks: new Array(N), known: 0, seen: new Set(), map: new Map(), frames: 0, t0: performance.now(), lastUi: 0, done: false };
+  }
+  const R = qr_;
+  if (R.done || R.seen.has(seed)) return;
+  R.seen.add(seed); R.frames++;
+  const d = f.slice(QS_HDR), set = new Set(ltIndices(seed, R.N).filter(i => i < R.N));
+  for (const i of [...set]) if (R.blocks[i]) { xorInto(d, R.blocks[i]); set.delete(i); }
+  if (set.size === 1) qrResolve(R, [...set][0], d);
+  else if (set.size > 1) { const eq = { set, d }; for (const i of set) { if (!R.map.has(i)) R.map.set(i, new Set()); R.map.get(i).add(eq); } }
+  const now = performance.now();
+  if (R.known === R.N) qrFinish(R);
+  else if (now - R.lastUi > 250) {
+    R.lastUi = now;
+    const pct = R.known / R.N * 100, sec = (now - R.t0) / 1000, rate = R.known * R.bs / Math.max(sec, 0.5);
+    $('qBar').style.width = pct.toFixed(1) + '%';
+    $('qRecvStat').textContent = `受信中 ${pct.toFixed(0)}%（${R.known}/${R.N}ブロック・読み取り ${R.frames}コマ）` + (sec > 3 ? `・${fmtSize(rate)}/s` : '');
+  }
+}
+function xorInto(a, b) { for (let k = 0; k < a.length; k++) a[k] ^= b[k]; }
+function qrResolve(R, i, d) {
+  const st = [[i, d]];
+  while (st.length) {
+    const [j, dj] = st.pop();
+    if (R.blocks[j]) continue;
+    R.blocks[j] = dj; R.known++;
+    const eqs = R.map.get(j); R.map.delete(j);
+    if (!eqs) continue;
+    for (const eq of eqs) {
+      if (!eq.set.has(j)) continue;
+      xorInto(eq.d, dj); eq.set.delete(j);
+      if (eq.set.size === 1) { const [k] = eq.set; const m = R.map.get(k); if (m) m.delete(eq); eq.set.clear(); st.push([k, eq.d]); }
+    }
+  }
+}
+async function qrFinish(R) {
+  R.done = true; qScanner.stop();
+  $('qBar').style.width = '100%';
+  const all = new Uint8Array(R.N * R.bs); R.blocks.forEach((b, i) => all.set(b, i * R.bs));
+  const data = all.subarray(0, R.len);
+  if (crc32(data) !== R.crc) { $('qRecvStat').textContent = 'データが壊れていました。「最初に戻る」からもう一度受信してください。'; $('qRecvStat').className = 'status err'; return; }
+  let files;
+  try { files = await parseStream(data); } catch (e) { $('qRecvStat').textContent = '展開に失敗しました: ' + (e.message || e); $('qRecvStat').className = 'status err'; return; }
+  $('qBar').parentNode.classList.add('done');
+  const sec = (performance.now() - R.t0) / 1000;
+  $('qRecvStat').textContent = `受信完了（${files.length}個・${Math.round(sec)}秒）。送信側の表示を止めてください。`; $('qRecvStat').className = 'status ok';
+  for (const f of files) {
+    const li = document.createElement('li'), url = URL.createObjectURL(f.blob);
+    li.innerHTML = '<div class="dir down">↓</div><div class="info"><div class="name"></div><div class="st"></div></div>';
+    li.querySelector('.name').textContent = f.name; li.querySelector('.st').textContent = fmtSize(f.size);
+    if (/^image\//.test(f.mime)) { const im = document.createElement('img'); im.className = 'thumb'; im.src = url; li.insertBefore(im, li.querySelector('.info')); }
+    const a = document.createElement('a'); a.className = 'btn small'; a.textContent = '保存'; a.href = url; a.download = f.name; li.append(a);
+    $('qList').append(li);
+  }
+  toast('受信しました');
+}
+
+// ---- 画面 ----
+function qHome() {
+  qsStop(); qScanner.stop(); qrReset(); releaseWake();
+  $('qSend').classList.add('hidden'); $('qRecv').classList.add('hidden'); $('qPick').classList.remove('hidden'); $('qPickH').classList.remove('hidden');
+  $('qSendPick').classList.remove('hidden'); $('qSendRun').classList.add('hidden'); $('qPause').disabled = true;
+  $('qList').innerHTML = ''; $('qRecvStat').textContent = '待機中…'; $('qRecvStat').className = 'status';
+}
+$('qBtnSend').onclick = () => { $('qPick').classList.add('hidden'); $('qPickH').classList.add('hidden'); $('qSend').classList.remove('hidden'); };
+$('qBtnRecv').onclick = async () => { $('qPick').classList.add('hidden'); $('qPickH').classList.add('hidden'); $('qRecv').classList.remove('hidden'); qrReset(); keepAwake(); await qScanner.start(); };
+$('qBack').onclick = qHome; $('qBack2').onclick = qHome;
+const qDrop = $('qDrop'), qFileIn = $('qFileIn');
+qDrop.onclick = () => qFileIn.click();
+qFileIn.onchange = () => { const f = [...qFileIn.files]; qFileIn.value = ''; qsStart(f); };
+['dragenter', 'dragover'].forEach(ev => qDrop.addEventListener(ev, e => { e.preventDefault(); qDrop.style.borderColor = 'var(--accent)'; }));
+['dragleave', 'drop'].forEach(ev => qDrop.addEventListener(ev, e => { e.preventDefault(); qDrop.style.borderColor = ''; }));
+qDrop.addEventListener('drop', e => qsStart([...e.dataTransfer.files]));
+$('qFps').oninput = e => { qs.fps = +e.target.value; $('qFpsV').textContent = qs.fps + '/秒'; qsSchedule(); };
+$('qDens').onchange = e => { qs.ver = +e.target.value; qsConfigure(); qsFrame(); qsSchedule(); };
+$('qPause').onclick = () => { qs.paused = !qs.paused; $('qPause').textContent = qs.paused ? '再開' : '一時停止'; qsSchedule(); };
+
+// ---- タブ ----
+function setMode(m) {
+  $('tabQr').classList.toggle('on', m === 'qr'); $('tabNet').classList.toggle('on', m === 'net');
+  $('modeQr').classList.toggle('hidden', m !== 'qr'); $('modeNet').classList.toggle('hidden', m !== 'net');
+  if (m === 'net') qHome(); else if (!connected) resetAll();
+}
+$('tabQr').onclick = () => setMode('qr');
+$('tabNet').onclick = () => setMode('net');
+
+// テスト用フック
+window.__ft = { qrOnFrame, lt: ltIndices, crc32, decodeCode, b45enc, pack, parseSdp, unpack, buildSdp };
+})();
+</script>
+</body>
+</html>
