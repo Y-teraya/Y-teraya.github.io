@@ -154,7 +154,7 @@
   </div>
   <div id="pnHold" hidden></div>
   <h1>PDF 割り付け・結合・分割・トリミング・画像</h1>
-  <p class="ver">バージョン 2026-12-01 05:20</p>
+  <p class="ver">バージョン 2026-12-16 16:10</p>
   <p class="lead">ブラウザ内だけで処理し，ファイルは外部に送信されません．「画像」以外の機能はページを画像化しないので，文字や図形は劣化しません．</p>
 
   <div class="tabs" id="tabs"><button data-m="nup" class="on">割り付け</button><button data-m="merge">結合</button><button data-m="split">分割</button><button data-m="trim">トリミング</button><button data-m="img">画像</button><button data-m="erase">枠消し</button><button data-m="hide">隠し文字</button><button data-m="comp">圧縮</button></div>
@@ -228,7 +228,7 @@
       <div id="pnPanel">
       <div class="opts" style="margin-top:8px">
         <label>ページ番号
-          <select id="mPN"><option value="none" selected>付けない</option><option value="bc">下・中央</option><option value="br">下・右</option><option value="out">下・外側（奇数は右，偶数は左）</option><option value="tr">上・右</option></select>
+          <select id="mPN"><option value="none" selected>付けない</option><option value="bc">下・中央</option><option value="br">下・右</option><option value="out">下・外側（奇数は右，偶数は左）</option><option value="tr">上・右</option><option value="tout">上・外側（奇数は右，偶数は左）</option></select>
         </label>
         <label class="pnopt">書式
           <select id="mPNFmt"><option value="n">1</option><option value="nN">1 / 10</option><option value="dash">- 1 -</option><option value="custom">文字列を指定</option></select>
@@ -1532,7 +1532,8 @@ function sheetGeom(n, orient, opt, aspect) {
   const sfs = 9 * k;                                          // sheet-number size
   const lab = opt.num && opt.num !== 'none' ? fs * 1.6 : 0;   // space under each page for its number
   const pnOn = !!(opt.pn && opt.pn.pos && opt.pn.pos !== 'none');
-  const top = m + (pnOn && opt.pn.pos === 'tr' ? sfs * 1.8 : 0), bottom = m + (pnOn && opt.pn.pos !== 'tr' ? sfs * 1.8 : 0);
+  const pnTop = pnOn && (opt.pn.pos === 'tr' || opt.pn.pos === 'tout');
+  const top = m + (pnTop ? sfs * 1.8 : 0), bottom = m + (pnOn && !pnTop ? sfs * 1.8 : 0);
   const UW = W - 2 * m, UH = H - top - bottom;
   const [cols, rows] = G[orient];
   const cells = [];
@@ -1620,9 +1621,9 @@ function slideLabelPos(sh, it, str) { return { x: it.x + it.w - textW(str, sh.fs
 // number / text on an N-up sheet, inside the strip reserved by sheetGeom (y from the bottom)
 function nupPNPlace(i, dw, dh, str, o, g) {
   const sh = g.sh, fs = sh.sfs, w = pnW(str, fs, o);
-  const right = o.pos === 'br' || o.pos === 'tr' || (o.pos === 'out' && i % 2 === 0);
+  const right = o.pos === 'br' || o.pos === 'tr' || ((o.pos === 'out' || o.pos === 'tout') && i % 2 === 0);
   const x = o.pos === 'bc' ? (dw - w) / 2 : right ? dw - sh.m - w : sh.m;
-  const y = o.pos === 'tr' ? dh - sh.m - fs * 1.2 : sh.m + fs * 0.3;
+  const y = o.pos === 'tr' || o.pos === 'tout' ? dh - sh.m - fs * 1.2 : sh.m + fs * 0.3;
   return { x, y, fs };
 }
 const mul = (A, B) => [A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2] * B[0] + A[3] * B[2], A[2] * B[1] + A[3] * B[3], A[4] * B[0] + A[5] * B[2] + B[4], A[4] * B[1] + A[5] * B[3] + B[5]];
@@ -5649,7 +5650,7 @@ function fitPaper(pg, addRot, opt) {
   if (Math.abs(dw - pw) < 1.5 && Math.abs(dh - ph) < 1.5) return null; // already the right size: copied as is
   return { W: pw, H: ph, noUp: !!opt.noUp };
 }
-// page numbers: opt { pos: 'bc'|'br'|'tr'|'out', fmt: 'n'|'nN'|'dash', start, skipFirst }
+// page numbers: opt { pos: 'bc'|'br'|'tr'|'out'|'tout', fmt: 'n'|'nN'|'dash', start, skipFirst }
 function pageNumberText(i, count, opt, fixed) { // fixed: { no, last } — keep the original page numbers
   if (!opt || opt.pos === 'none') return null;
   const st = opt.start == null ? 1 : opt.start;
@@ -5665,9 +5666,9 @@ const pnW = (str, fs, opt) => opt.fmt === 'custom' ? cjkW(str, fs) : textW(str, 
 // where the number goes, in display coordinates (y up from the bottom of the page as seen)
 function pageNumberPlace(i, dw, dh, str, opt) {
   const k = Math.min(dw, dh) / 595.28, fs = Math.max(7, Math.min(16, 10 * k)), mg = Math.max(14, 28 * k), w = pnW(str, fs, opt);
-  const right = opt.pos === 'br' || opt.pos === 'tr' || (opt.pos === 'out' && i % 2 === 0);
+  const right = opt.pos === 'br' || opt.pos === 'tr' || ((opt.pos === 'out' || opt.pos === 'tout') && i % 2 === 0);
   const x = opt.pos === 'bc' ? (dw - w) / 2 : right ? dw - mg - w : mg;
-  const y = opt.pos === 'tr' ? dh - mg - fs * 0.7 : mg;
+  const y = opt.pos === 'tr' || opt.pos === 'tout' ? dh - mg - fs * 0.7 : mg;
   return { x, y, fs };
 }
 const invAff = m => { const det = m[0] * m[3] - m[1] * m[2]; return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det]; };
