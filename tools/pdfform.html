@@ -54,6 +54,11 @@
   .ln { position:absolute; border:1px dashed rgba(47,91,211,.45); cursor:text; border-radius:2px; } .ln:hover { background:rgba(47,91,211,.12); } .ln.chg { border:1px solid #c27a00; } .ln.sel { border:2px solid #2f5bd3; background:rgba(47,91,211,.1); touch-action:none; }
   #stage.texting .fld { pointer-events:none; opacity:.35; } #stage.adding .ln { pointer-events:none; }
   #lRen { background:var(--bg); border-radius:10px; padding:10px 12px; margin:10px 0; } #lFont { width:100%; } #delR { min-width:0; }
+  .pgbar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:13.5px; }
+  #pgGrid { display:flex; flex-wrap:wrap; gap:14px; align-content:flex-start; max-height:calc(100vh - 210px); min-height:300px; overflow:auto; border:1px solid var(--line); background:var(--card); padding:16px; border-radius:10px; }
+  .pg { position:relative; width:166px; padding:6px; border:2px solid transparent; border-radius:8px; cursor:grab; text-align:center; user-select:none; -webkit-user-select:none; } .pg.sel { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  .pg .th { margin:0 auto; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.25); } .pg canvas { display:block; width:100%; height:100%; pointer-events:none; } .pg .no { font-weight:600; font-size:14px; margin-top:4px; } .pg small { display:block; font-weight:400; font-size:11.5px; color:var(--sub); min-height:1.5em; }
+  .pg.before::before, .pg.after::after { content:''; position:absolute; top:0; bottom:0; width:4px; background:var(--accent); border-radius:2px; } .pg.before::before { left:-10px; } .pg.after::after { right:-10px; }
   .spr { display:block; width:100%; height:100%; }
   #pGeo { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; } #pGeo label { font-size:13px; color:var(--sub); } #pGeo input { width:100%; }
   #pAct { display:flex; gap:8px; margin:10px 0; } #pAct .b { flex:1; }
@@ -64,7 +69,7 @@
   tbody tr { cursor:pointer; } tr.on { background:color-mix(in srgb, var(--accent) 14%, transparent); } tr.del { opacity:.5; } td.c { color:var(--accent); font-weight:600; } td.nm { max-width:240px; overflow:hidden; text-overflow:ellipsis; }
   dl { display:grid; grid-template-columns:max-content 1fr; gap:3px 16px; font-size:13px; margin:8px 0 0; } dt { color:var(--sub); } dd { margin:0; overflow-wrap:anywhere; }
   .help ul { padding-left:20px; margin:8px 0 0; font-size:13.5px; color:var(--sub); }
-  @media (max-width:860px) { main { padding:18px 12px 40px; } .cols { grid-template-columns:minmax(0,1fr); gap:12px; } #wrap { max-height:58vh; } #panel { position:static; max-height:none; } .bar { gap:6px 8px; position:static; } .h.n,.h.s,.h.e,.h.w { display:none; } .b { padding:4px 9px; } }
+  @media (max-width:860px) { .pg { width:46%; } #pgGrid { gap:8px; padding:8px; max-height:60vh; } main { padding:18px 12px 40px; } .cols { grid-template-columns:minmax(0,1fr); gap:12px; } #wrap { max-height:58vh; } #panel { position:static; max-height:none; } .bar { gap:6px 8px; position:static; } .h.n,.h.s,.h.e,.h.w { display:none; } .b { padding:4px 9px; } }
 </style>
 </head>
 <body>
@@ -72,22 +77,34 @@
   <div id="jsWarn" class="jswarn"><b>この画面ではツールが動いていません（JavaScript が無効です）．</b><br>
     ファイルのプレビュー画面では動きません．<b>パソコン：</b>Chrome か Edge で開いてください．<b>Android：</b>ファイルアプリで長押し →「アプリで開く」→ Chrome．<b>iPhone / iPad：</b>「ファイル」アプリのプレビューでは動きません．パソコンでの利用をおすすめします．</div>
   <h1>PDF 入力枠・文字・ページの編集</h1>
-  <p class="ver">バージョン 2026-12-24 19:10</p>
-  <p class="lead">PDF の入力できる枠（フォームフィールド）を削除・追加・移動し，中の文字・サイズ・フォントを変えます．ページに印刷された文字（ページ番号など）の変更と，ページの削除もできます．ファイルは外部に送信されず，ネット接続なしで動きます．</p>
+  <p class="ver">バージョン 2026-12-24 20:10</p>
+  <p class="lead">PDF の入力できる枠（フォームフィールド）を削除・追加・移動し，中の文字・サイズ・フォントを変えます．ページに印刷された文字（ページ番号など）の変更と，ページの順番の変更・複製・削除もできます．ファイルは外部に送信されず，ネット接続なしで動きます．</p>
   <div id="drop" tabindex="0"><strong>PDF ファイルをここにドロップ</strong><label class="btn">ファイルを選択<input id="file" type="file" accept=".pdf,application/pdf" hidden></label></div>
   <div id="msg" role="status"></div>
   <div id="work" hidden>
     <b id="fname"></b><div id="notes"></div>
     <div class="bar">
-      <span class="g"><button class="b on" id="mSel">枠の選択</button><button class="b" id="mAdd">＋ 枠を追加</button><button class="b" id="mText">ページの文字</button><label class="ck" id="keepL" hidden><input type="checkbox" id="keepAdd">続けて追加</label></span>
+      <span class="g"><button class="b on" id="mSel">枠の選択</button><button class="b" id="mAdd">＋ 枠を追加</button><button class="b" id="mText">ページの文字</button><button class="b" id="mPages">ページ一覧</button><label class="ck" id="keepL" hidden><input type="checkbox" id="keepAdd">続けて追加</label></span>
       <span class="g"><button class="b" id="undo">戻す</button><button class="b" id="redo">やり直す</button></span>
-      <span class="g"><button class="b" id="prev" aria-label="前のページ">◀</button><span id="pgNo"></span><button class="b" id="next" aria-label="次のページ">▶</button><button class="b del" id="delP">ページ削除</button></span>
-      <span class="g"><button class="b" id="zOut" aria-label="縮小">−</button><button class="b" id="zoomL" title="幅に合わせる">100%</button><button class="b" id="zIn" aria-label="拡大">＋</button></span>
+      <span class="g" id="gNav"><button class="b" id="prev" aria-label="前のページ">◀</button><span id="pgNo"></span><button class="b" id="next" aria-label="次のページ">▶</button><button class="b" id="dupP">ページ複製</button><button class="b del" id="delP">ページ削除</button></span>
+      <span class="g" id="dupBox" hidden><label class="ck">今のページを <input type="number" id="dupN" min="1" max="100" value="1" style="width:4.6em"> 枚</label><button class="b" id="dupGo">複製する</button></span>
+      <span class="g" id="gZoom"><button class="b" id="zOut" aria-label="縮小">−</button><button class="b" id="zoomL" title="幅に合わせる">100%</button><button class="b" id="zIn" aria-label="拡大">＋</button></span>
       <span class="g" id="delBox" hidden><label class="ck">削除するページ <input type="text" id="delR" size="9" placeholder="例 2,5-7" autocomplete="off"></label><button class="b del" id="delGo">削除する</button></span>
       <span class="g"><button class="b" id="mMulti">複数選択</button><button class="b" id="allP">このページ全部</button><button class="b" id="allD">全ページ全部</button></span>
-      <label class="ck"><input type="checkbox" id="sample" checked>見本の文字</label>
+      <label class="ck" id="gSmp"><input type="checkbox" id="sample" checked>見本の文字</label>
     </div>
-    <div class="cols">
+    <div id="pgView" hidden>
+      <div class="pgbar">
+        <span class="g"><button class="b" id="pgAll">全部選択／解除</button><label class="ck"><input type="checkbox" id="pgMulti">複数選択</label></span>
+        <span class="g"><button class="b" id="mvF">先頭へ</button><button class="b" id="mvU">◀ 前へ</button><button class="b" id="mvD">後ろへ ▶</button><button class="b" id="mvL">最後へ</button></span>
+        <span class="g"><input type="number" id="mvN" min="1" style="width:4.6em" aria-label="移動先のページ"><button class="b" id="mvGo">ページ目へ移動</button></span>
+        <span class="g"><button class="b" id="pgDup">複製</button><button class="b del" id="pgDel">削除</button><button class="b" id="pgOpen">開く</button></span>
+        <span class="g"><button class="b" id="pgNum">ページ番号を更新</button></span>
+      </div>
+      <p class="hint" style="margin:4px 0"><span id="pgSel"></span>．ドラッグで順番を変えられます．素早く 2 回押すと，そのページを開きます．</p><p id="pgMsg" class="hint" style="margin:4px 0"></p>
+      <div id="pgGrid"></div>
+    </div>
+    <div class="cols" id="cols">
       <div id="wrap"><div id="stage"><canvas id="cv"></canvas><div id="flds"></div><div id="band" hidden></div></div></div>
       <div id="panel">
         <div id="pLine" hidden>
@@ -100,9 +117,11 @@
             <p class="hint" id="lHint" style="margin:-6px 0 10px"></p>
             <div id="lRen"><b>ページ番号の振り直し</b><p class="hint" style="margin:2px 0 8px">このページの番号を下の数にして，前後のページも同じ位置の番号を順番に直します．</p>
               <div class="row"><label class="ck">このページを <input type="number" id="lNum" min="1" style="width:5.2em"> に</label><button class="b" id="lGo">全ページ振り直す</button></div>
-              <label class="ck" id="lTotL"><input type="checkbox" id="lTot" checked>「3 / 10」の総数も，削除した分だけ減らす</label></div>
+              <label class="ck" id="lTotL"><input type="checkbox" id="lTot" checked>「3 / 10」の総数も，増減した分に合わせる</label>
+              <label class="ck"><input type="checkbox" id="lSame" checked>文字のサイズ・位置も，このページと同じにする</label></div>
             <label class="r"><span>フォント</span><select id="lFont"></select></label>
             <label class="r"><span>文字のサイズ（pt）</span><input type="number" id="lSize" min="1" max="400" step="0.5"></label>
+            <div class="r"><span>ほかの文字も，このサイズにそろえる</span><select id="szWhere" style="width:100%"><option value="spot">全ページの同じ位置の文字</option><option value="page">このページの文字すべて</option><option value="all">全ページの文字すべて</option></select><button class="b" id="szGo" style="margin-top:6px">サイズをそろえる</button></div>
             <div class="r"><span>文字数が変わったときにそろえる側</span><div class="row" id="lQ"><button class="b" data-q="0">左</button><button class="b" data-q="1">中央</button><button class="b" data-q="2">右</button></div></div>
             <label class="ck" id="lCovL"><input type="checkbox" id="lCov">下を白で隠す</label>
             <div class="row" style="margin-top:10px"><button class="b" id="lReset">元の文字に戻す</button><button class="b del" id="lDel">消す</button></div>
@@ -125,7 +144,7 @@
             <div id="pOrig"><b>元の設定</b><div><span>フォント</span><span id="oFont"></span></div><div><span>サイズ</span><span id="oSize"></span></div><button class="b" id="oReset" style="margin-top:6px">元の設定に戻す</button></div>
             <label class="r"><span>フォント</span><select id="pFont"></select></label>
             <p class="hint" id="pDing" hidden style="margin:-6px 0 10px">記号用のフォントです．4＝✔，8＝✘，l（小文字のエル）＝●，n＝■，u＝◆，H＝★ になります．</p>
-            <div class="r"><span>文字のサイズ（pt）</span><div class="row"><button class="b" id="szDn" aria-label="小さく">−</button><input type="number" id="pSize" min="1" max="300" step="0.5" inputmode="decimal" aria-label="文字のサイズ"><button class="b" id="szUp" aria-label="大きく">＋</button><label class="ck"><input type="checkbox" id="pAuto">自動</label></div></div>
+            <div class="r"><span>文字のサイズ（pt）</span><div class="row"><button class="b" id="szDn" aria-label="小さく">−</button><input type="number" id="pSize" min="1" max="300" step="0.5" inputmode="decimal" aria-label="文字のサイズ"><button class="b" id="szUp" aria-label="大きく">＋</button><label class="ck"><input type="checkbox" id="pAuto">自動</label></div><button class="b" id="szAll" style="margin-top:6px">全部の枠をこのサイズにそろえる</button></div>
             <div class="r"><span>枠の中の文字の位置：左右</span><div class="row" id="pQ"><button class="b" data-q="0">左</button><button class="b" data-q="1">中央</button><button class="b" data-q="2">右</button></div></div>
             <div class="r" id="pVL"><span>枠の中の文字の位置：上下</span><div class="row" id="pV"><button class="b" data-v="t">上</button><button class="b" data-v="m">中央</button><button class="b" data-v="b">下</button></div><p class="hint" id="pVHint" style="margin:4px 0 0">この上下の位置は，保存した PDF の表示と印刷に反映されます．Acrobat などでこの枠に入力し直すと，標準の位置（1 行は中央，複数行は上）に戻ります．</p></div>
             <label class="ck" id="pMultiL"><input type="checkbox" id="pMulti">複数行を入力できる</label>
@@ -148,6 +167,7 @@
     <li>フォントは PDF に埋め込みません．開いたパソコンにそのフォントがないと，似た別のフォントで表示されます．日本語を入れる枠には日本語のフォントを選んでください．</li>
     <li>ページ上の枠を素早く 2 回押すと，文字はその場で書き換え，チェックはオン・オフが切り替わります．入力中は Enter で確定，Tab で次の枠，Esc で取り消しです．</li>
     <li>「ページの文字」では，1 つのフォントで続けて書かれた部分が 1 つのまとまりになります．文章の自動の折り返しはしません．縦書きの文字は変えられません．</li>
+    <li>複製したページの枠は，名前の後ろに「_コピー1」などが付いた別の枠になり，元のページとは別々に入力できます．自動計算は，複製した枠では働かないことがあります．</li>
     <li>削除したページや書き換える前の文字も，ファイルの内部には残ります．しおりや目次のリンクは自動では直りません．</li>
     <li>画面の文字の見え方は目安です．Shift を押しながら押す，または何もない所からドラッグすると，複数の枠を選べます．矢印キーで 1 pt ずつ動きます．枠のない所を押すか Esc で，選択を解除します．</li>
     <li>JPEG 2000 形式の画像は画面に表示されませんが，保存した PDF には影響しません．</li>
@@ -735,6 +755,7 @@ class PdfDoc {
     return p;
   }
   async load(n) {
+    if (this.virt && this.virt.has(n)) return this.virt.get(n);
     let e = this.xref.get(n);
     
     if (!e) return null;
@@ -3413,7 +3434,7 @@ async function apAspect(doc, d) { // width / height of the drawing itself, in us
 async function loadForm(doc, pages) {
   const R_ = v => doc.resolve(v);
   const afv = await R_(doc.root.get('AcroForm')), af = afv instanceof Map ? afv : null;
-  const form = { doc, pages, fonts: new Map(), widgets: [], af, notes: [], edits: [], pageDel: new Set() };
+  const form = { doc, pages, fonts: new Map(), widgets: [], af, notes: [], edits: [], pageDel: new Set(), order: pages.map((_, i) => i) };
   const dr = af ? await R_(af.get('DR')) : null; form.dr = dr instanceof Map ? dr : new Map();
   const drf = dr instanceof Map ? await R_(dr.get('Font')) : null;
   if (drf instanceof Map) for (const [k, v] of drf) {
@@ -3425,9 +3446,9 @@ async function loadForm(doc, pages) {
     form.fonts.set(k, { k, base, fd, ref: v, embedded: de instanceof Map && ['FontFile', 'FontFile2', 'FontFile3'].some(x => de.has(x)), subset: /^[A-Z]{6}\+/.test(base) });
   }
   form.da = af ? await R_(af.get('DA')) : null;
-  for (let pi = 0; pi < pages.length; pi++) {
+  form.loadWidgets = async pi => {
     const arr = await R_(pages[pi].dict.get('Annots'));
-    if (!Array.isArray(arr)) continue;
+    if (!Array.isArray(arr)) return;
     for (const a of arr) {
       const d = await R_(a);
       if (!(d instanceof Map) || nm(await R_(d.get('Subtype'))) !== 'Widget') continue;
@@ -3469,7 +3490,8 @@ async function loadForm(doc, pages) {
       if (type === 'check' || type === 'radio') w.aspect = await apAspect(doc, d) || (rect[3] > rect[1] ? (rect[2] - rect[0]) / (rect[3] - rect[1]) : 1);
       form.widgets.push(w);
     }
-  }
+  };
+  for (let pi = 0; pi < pages.length; pi++) await form.loadWidgets(pi);
   if (af && af.has('XFA')) form.notes.push('XFA（LiveCycle）形式の情報を含む PDF です．保存すると XFA の情報を外し，ふつうの入力フォームになります．');
   if (doc.root.get('NeedsRendering') === true) form.block = '動的 XFA フォームは Adobe 専用の形式のため，枠を編集できません．';
   if (form.widgets.some(w => w.signed)) form.notes.push('電子署名済みの PDF です．枠を変えると，署名の表示が「変更あり」や「無効」になります．');
@@ -3622,6 +3644,8 @@ async function buildOutput(form) {
   const { doc, pages } = form, ch = new Map(), gens = new Map();
   let next = (await doc.num(doc.trailer.get('Size'))) || 1;
   for (const n of doc.xref.keys()) if (n >= next) next = n + 1;
+  if (doc.virtNext && doc.virtNext > next) next = doc.virtNext;
+  pages.forEach((p, i) => { if (p.base == null) return; const on = !offPage(form, i); for (const n of p.own) { const v = doc.virt.get(n); ch.set(n, on ? (Array.isArray(v) ? v.slice() : new Map(v)) : null); gens.set(n, 0); } });
   const add = v => { const r = new R(next++, 0); ch.set(r.n, v); gens.set(r.n, 0); return r; };
   const mod = async ref => { if (!ch.has(ref.n)) { const o = await doc.get(ref); ch.set(ref.n, Array.isArray(o) ? o.slice() : new Map(o)); gens.set(ref.n, ref.g || 0); } return ch.get(ref.n); };
   const sub = async (owner, key, empty) => { // editable copy of an array / dictionary stored in owner[key]
@@ -3676,12 +3700,13 @@ async function buildOutput(form) {
   };
   const daStr = (font, w) => new S(enc(`${serName(font.res)} ${fmtNum(w.cur.size)} Tf ${w.daRest || '0 g'}`));
 
-  await dropPages(form, { mod, sub, acro, rootRef });
+  await dropPages(form, { mod, sub, acro, rootRef, ch });
   for (const pi of new Set(form.edits.map(e => e.page))) {
-    if (form.pageDel.has(pi)) continue; const c = await editedContent(form, pi, add); if (!c) continue;
+    if (offPage(form, pi)) continue; const c = await editedContent(form, pi, add); if (!c) continue;
     const pd = await mod(pages[pi].ref); pd.set('Contents', add(c.contents)); pd.set('Resources', c.res);
   }
   for (const w0 of form.widgets) {
+    if (isCopy(form, w0.page) && offPage(form, w0.page)) continue;
     const w = form.pageDel.has(w0.page) ? { ...w0, deleted: true } : w0;
     const pageRef = pages[w.page].ref;
     if (w.isNew) {
@@ -3797,8 +3822,8 @@ async function docProps(doc) {
 async function verify(form, bytes, pw) {
   const d2 = await PdfDoc.open(bytes, pw), a = await docProps(form.doc), b = await docProps(d2);
   for (const k of ['infoS', 'xmp', 'id', 'ver', 'rootVer']) if (a[k] !== b[k]) throw new Error('確認エラー：プロパティが一致しません（' + k + '）');
-  const p2 = await d2.pages(); if (p2.length !== form.pages.length - form.pageDel.size) throw new Error('確認エラー：ページ数が一致しません');
-  const f2 = await loadForm(d2, p2), kp = keptPages(form), want = form.widgets.filter(w => !w.deleted && !form.pageDel.has(w.page));
+  const p2 = await d2.pages(); if (p2.length !== keptPages(form).length) throw new Error('確認エラー：ページ数が一致しません');
+  const f2 = await loadForm(d2, p2), kp = keptPages(form), want = form.widgets.filter(w => !w.deleted && !offPage(form, w.page));
   if (d2.rebuilt || f2.widgets.length !== want.length) throw new Error('確認エラー：枠の数が一致しません');
   const pno = (w, a) => a === want ? kp.indexOf(w.page) : w.page;
   const key = a => w => `${pno(w, a)}|${w.cur.rect.map(v => v.toFixed(2))}|${w.cur.size || 0}|${w.type}|${isText(w) ? w.cur.text.replace(/\r\n?/g, '\n') : isMark(w) ? w.cur.on : ''}`;
@@ -3810,8 +3835,46 @@ async function verify(form, bytes, pw) {
 /* =====================================================================
    Pages: deleting, and changing the text that is printed on them
    ===================================================================== */
-const gonePage = i => F.pageDel.has(i);
-const keptPages = (f = F) => f.pages.map((_, i) => i).filter(i => !f.pageDel.has(i));
+const isCopy = (f, i) => f.pages[i].base != null;
+const keptPages = (f = F) => f.order.filter(i => !f.pageDel.has(i));
+const offPage = (f, i) => f.pageDel.has(i) || (isCopy(f, i) && !f.order.includes(i));
+const gonePage = i => offPage(F, i);
+const pagesDelta = f => keptPages(f).length - f.pages.filter(p => p.base == null).length;
+// A copy is made of real PDF objects held in memory (doc.virt); they are written only if the page is still there when saving.
+const FIELD_KEYS = ['FT', 'Ff', 'V', 'DV', 'Opt', 'MaxLen', 'TI', 'I', 'RV', 'DS', 'TU', 'DA', 'Q', 'AA'];
+async function copyPage(form, src) {
+  const { doc, pages } = form, from = pages[src], own = [], fields = [];
+  doc.virt = doc.virt || new Map();
+  if (!doc.virtNext) { let n = (await doc.num(doc.trailer.get('Size'))) || 1; for (const k of doc.xref.keys()) if (k >= n) n = k + 1; doc.virtNext = n; }
+  const add = v => { const r = new R(doc.virtNext++, 0); doc.virt.set(r.n, v); own.push(r.n); return r; };
+  const pd = new Map(from.dict); for (const k of ['StructParents', 'B', 'Annots']) pd.delete(k);
+  const pageRef = add(pd), arr = await doc.resolve(from.dict.get('Annots')), out = [], map = new Map(), srcW = [], groups = new Map();
+  const here = form.widgets.filter(w => w.page === src && !w.isNew), used = new Set(form.widgets.map(w => w.name));
+  const fresh = n => { n = n.replace(/\./g, '_').replace(/_コピー\d+$/, ''); let i = 1; while (used.has(`${n}_コピー${i}`)) i++; used.add(`${n}_コピー${i}`); return textStr(`${n}_コピー${i}`); };
+  for (const a of Array.isArray(arr) ? arr : []) {
+    const A = await doc.resolve(a); if (!(A instanceof Map)) continue;
+    const d = new Map(A); d.delete('StructParent'); if (d.has('P')) d.set('P', pageRef);
+    if (nm(await doc.resolve(A.get('Subtype'))) !== 'Widget') { const r = add(d); out.push(r); if (a instanceof R) map.set(a.n, r); continue; }
+    const w = here.find(x => x.dict === A || (x.ref && a instanceof R && x.ref.n === a.n)); if (!w || w.deleted) continue;
+    const r = add(d); out.push(r); srcW.push(w); d.delete('Parent'); d.delete('T'); d.delete('TM');
+    const g = groups.get(w.name) || []; g.push({ w, d, r }); groups.set(w.name, g);
+  }
+  for (const g of groups.values()) { // the copies are fields of their own, so they can be filled in separately
+    const { w, d, r } = g[0], inh = new Map(); for (const k of FIELD_KEYS) for (const c of w.chain) if (c.has(k)) { inh.set(k, c.get(k)); break; }
+    if (w.type === 'sig') inh.delete('V');
+    if (g.length === 1 && w.type !== 'radio') { for (const k of FIELD_KEYS) if (!inh.has(k)) d.delete(k); for (const [k, v] of inh) d.set(k, v); d.set('T', fresh(w.name)); fields.push(r); continue; }
+    const par = new Map(inh); par.delete('AA'); par.set('T', fresh(w.name)); par.set('Kids', g.map(x => x.r)); const pr = add(par);
+    for (const x of g) { for (const k of FIELD_KEYS) if (!['DA', 'Q', 'AA'].includes(k)) x.d.delete(k); x.d.set('Parent', pr); }
+    fields.push(pr);
+  }
+  for (const r of out) { const d = doc.virt.get(r.n); for (const k of ['Popup', 'IRT', 'Parent']) { const v = d.get(k); if (v instanceof R && map.has(v.n)) d.set(k, map.get(v.n)); } }
+  if (out.length) pd.set('Annots', out);
+  const base = from.base != null ? from.base : src, pi = pages.length;
+  pages.push({ ...from, dict: pd, ref: pageRef, base, own, fields });
+  const n0 = form.widgets.length; await form.loadWidgets(pi); const ws = form.widgets.splice(n0);
+  ws.forEach((w, i) => { if (srcW[i]) w.cur = clone(srcW[i].cur); });
+  return { pi, ws };
+}
 CATK.TiBo = { k: 'TiBo', base: 'Times-Bold', label: 'Times 太字', serif: 1, bold: 1, fam: ['Times', 'Times New Roman'], ok: 1 };
 const inkCache = new WeakMap();
 function hasInk(path) { // subset fonts keep empty outlines for the characters that were left out
@@ -3924,10 +3987,30 @@ async function previewPage(pi) {
   const d = new Map(pg.dict); d.set('Contents', c.contents); return { ...pg, dict: d, res: c.res };
 }
 /* ---------- taking pages out of the page tree ---------- */
-async function dropPages(form, { mod, sub, acro, rootRef }) {
-  const { doc, pages, pageDel } = form; if (!pageDel.size) return;
+async function dropPages(form, { mod, sub, acro, rootRef, ch }) {
+  const { doc, pages, pageDel } = form; if (!pageDel.size && !form.order.some(i => isCopy(form, i)) && !isReordered(form)) return;
   const nums = new Set([...pageDel].map(i => pages[i].ref && pages[i].ref.n));
+  if (isReordered(form)) { // one flat list; what pages inherited is written into them
+    const top = doc.root.get('Pages'), kept = keptPages(form); if (!(top instanceof R)) throw new Error('このPDFはページの順番を変えられない形式です');
+    for (const i of kept) {
+      const pg = pages[i]; if (!pg.ref) throw new Error('このPDFはページの順番を変えられない形式です'); const d = await mod(pg.ref); d.set('Parent', top);
+      if (!d.has('Resources') && pg.res != null) d.set('Resources', pg.res); if (!d.has('MediaBox')) d.set('MediaBox', pg.mb.slice()); if (!d.has('CropBox') && pg.cb) d.set('CropBox', pg.cb.slice()); if (!d.has('Rotate') && pg.rot) d.set('Rotate', pg.rot);
+      if (isCopy(form, i) && pg.fields.length) (await sub(await acro(), 'Fields', [])).push(...pg.fields);
+    }
+    const T = await mod(top); T.set('Kids', kept.map(i => pages[i].ref)); T.set('Count', kept.length);
+  } else {
+  let prev = null; const parOf = new Map(); // copies go right behind the page before them
+  for (const i of form.order) {
+    if (!isCopy(form, i)) { prev = i; parOf.set(i, pages[i].dict.get('Parent')); continue; }
+    if (pageDel.has(i)) continue;
+    const par = parOf.get(prev), before = pages[prev].ref; if (!(par instanceof R) || !before) throw new Error('このページは複製できない形式です');
+    const kids = await sub(await mod(par), 'Kids', []), k = kids.findIndex(x => x instanceof R && x.n === before.n); if (k < 0) throw new Error('ページの並びを読み取れません');
+    kids.splice(k + 1, 0, pages[i].ref); ch.get(pages[i].ref.n).set('Parent', par); parOf.set(i, par); prev = i;
+    for (let p = par; p instanceof R;) { const P = await mod(p); P.set('Count', ((await doc.num(P.get('Count'))) || 0) + 1); p = P.get('Parent'); }
+    if (pages[i].fields.length) (await sub(await acro(), 'Fields', [])).push(...pages[i].fields);
+  }
   for (const i of pageDel) {
+    if (isCopy(form, i)) continue;
     if (!pages[i].ref) throw new Error('このページは削除できない形式です');
     let me = pages[i].ref, par = pages[i].dict.get('Parent'), cut = true;
     while (par instanceof R) {
@@ -3936,13 +4019,14 @@ async function dropPages(form, { mod, sub, acro, rootRef }) {
       P.set('Count', Math.max(0, (await doc.num(P.get('Count'))) - 1)); me = par; par = P.get('Parent');
     }
   }
+  }
   const pl = await doc.resolve(doc.root.get('PageLabels'));
   if (pl instanceof Map) { // keep the label of every remaining page
     const rng = []; const walk = async (n, d) => { n = await doc.resolve(n); if (!(n instanceof Map) || d > 20) return; const a = await doc.resolve(n.get('Nums')); if (Array.isArray(a)) for (let i = 0; i + 1 < a.length; i += 2) rng.push([await doc.num(a[i]), await doc.resolve(a[i + 1])]); const k = await doc.resolve(n.get('Kids')); if (Array.isArray(k)) for (const x of k) await walk(x, d + 1); };
     await walk(pl, 0); rng.sort((a, b) => a[0] - b[0]);
     const nums2 = []; let prev = null;
-    for (const [k, i] of keptPages(form).entries()) {
-      const r = [...rng].reverse().find(x => x[0] <= i), d = r && r[1] instanceof Map ? r[1] : new Map(), st = ((await doc.num(d.get('St'))) || 1) + (r ? i - r[0] : 0);
+    for (const [k, i0] of keptPages(form).entries()) {
+      const i = pages[i0].base ?? i0, r = [...rng].reverse().find(x => x[0] <= i), d = r && r[1] instanceof Map ? r[1] : new Map(), st = ((await doc.num(d.get('St'))) || 1) + (r ? i - r[0] : 0);
       if (!prev || prev.d !== d || prev.st + 1 !== st) { const m = new Map(d); if (m.has('S')) m.set('St', st); nums2.push(k, m); } prev = { d, st };
     }
     (await mod(rootRef)).set('PageLabels', new Map([['Nums', nums2]]));
@@ -3958,15 +4042,15 @@ const $ = id => document.getElementById(id);
 const MMPT = 72 / 25.4;
 let F = null, fileName = '', pw = '', page = 0, zoom = 1, mode = 'select', multiSel = false, sel = new Set(), hist = [], redo = [], histKey = null, saved = true;
 const defs = { isDefs: true, type: 'text', cur: { font: 'new:MSGothic', size: 10, q: 0, va: '', multi: false, bw: 0, mark: '4', ckBw: 1 } };
-const live = () => F.widgets.filter(w => !w.deleted && !F.pageDel.has(w.page));
+const live = () => F.widgets.filter(w => !w.deleted && !gonePage(w.page));
 const selected = () => F.widgets.filter(w => !w.deleted && sel.has(w.id));
 const clone = c => ({ ...c, rect: c.rect && c.rect.slice() });
-const snap = () => ({ ws: F.widgets.slice(), st: F.widgets.map(w => [clone(w.cur), w.deleted, w.name]), sel: [...sel], del: [...F.pageDel], ed: F.edits.map(e => ({ ...e })) });
-function restore(s) { F.widgets = s.ws.slice(); F.widgets.forEach((w, i) => { [w.cur, w.deleted, w.name] = [clone(s.st[i][0]), s.st[i][1], s.st[i][2]]; }); sel = new Set(s.sel); F.pageDel = new Set(s.del); F.edits = s.ed.map(e => ({ ...e })); fixPage(); }
+const snap = () => ({ ws: F.widgets.slice(), st: F.widgets.map(w => [clone(w.cur), w.deleted, w.name]), sel: [...sel], del: [...F.pageDel], ord: F.order.slice(), ns: F.numStart, ed: F.edits.map(e => ({ ...e })) });
+function restore(s) { F.widgets = s.ws.slice(); F.widgets.forEach((w, i) => { [w.cur, w.deleted, w.name] = [clone(s.st[i][0]), s.st[i][1], s.st[i][2]]; }); sel = new Set(s.sel); F.pageDel = new Set(s.del); F.order = s.ord.slice(); F.numStart = s.ns; F.edits = s.ed.map(e => ({ ...e })); fixPage(); }
 function mark(key) { if (key && key === histKey) return; histKey = key || null; hist.push(snap()); if (hist.length > 200) hist.shift(); redo = []; saved = false; clearOut(); }
 function stepHist(a, b) { if (!a.length) return; b.push(snap()); restore(a.pop()); histKey = null; saved = false; clearOut(); const s = selected(); if (s.length && !s.some(w => w.page === page)) page = s[0].page; refresh(true); }
 const clearOut = () => { if ($('out').firstChild) { $('out').textContent = ''; status(''); } };
-const status = (t, c = '') => { $('status').textContent = t; $('status').className = c; };
+const status = (t, c = '') => { $('status').textContent = t; $('status').className = c; $('pgMsg').textContent = t; $('pgMsg').className = 'hint ' + c; };
 
 /* ---------- geometry: PDF user space ↔ display (pt, top-left origin) ---------- */
 const dispM = pg => mul(placeMatrix(pg.box, pg.rot, 1, 0, 0), [1, 0, 0, -1, 0, pg.dims.h]);
@@ -4240,24 +4324,41 @@ const DIG = /[0-9０-９]+/g, half = s => s.replace(/[０-９]/g, c => String.fr
 const skel = s => s.replace(DIG, '#').replace(/\s+/g, '');
 const like = (o, n) => { let s = String(n); if (/^[0０]/.test(o) && o.length > 1) s = s.padStart(o.length, '0'); return /[０-９]/.test(o) ? s.replace(/\d/g, c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0)) : s; };
 function renumText(t, n, delta) { let i = 0; return t.replace(DIG, m => { i++; return i === 1 ? like(m, n) : i === 2 && delta ? like(m, Math.max(1, +half(m) + delta)) : m; }); }
-async function renumber() {
-  const e = curItem(), n0 = parseInt($('lNum').value, 10); if (!e || !isFinite(n0)) return;
-  const kept = keptPages(), k0 = kept.indexOf(page), src = e.line ? e.line.text : e.text, sk = skel(src), delta = $('lTotL').hidden || !$('lTot').checked ? 0 : -F.pageDel.size, P0 = F.pages[page].dims, b0 = e.line ? e.line.box : e.rect, cx0 = (b0[0] + b0[2]) / 2, top = (b0[1] + b0[3]) / 2 < P0.h / 2, y0 = top ? b0[1] : P0.h - b0[3];
-  const found = []; let miss = 0; $('lGo').disabled = true;
+// finds the text at the same place and of the same form on other pages
+function matcher(e) {
+  const P0 = F.pages[e.page].dims, sk = skel(e.line ? e.line.text : e.text), b0 = e.line ? e.line.box : e.rect, cx0 = (b0[0] + b0[2]) / 2, top = (b0[1] + b0[3]) / 2 < P0.h / 2, y0 = top ? b0[1] : P0.h - b0[3];
+  return async p => {
+    if (!e.line) { const g = e.group || e.id; return F.edits.find(x => !x.line && x.page === p && (x.group === g || x.id === g)) || null; }
+    if (p === e.page) return e.line; const D = F.pages[p].dims; let best = null, bd = 1e9;
+    for (const l of await pageLines(F, p)) { if (skel(l.text) !== sk) continue; const c = (l.box[0] + l.box[2]) / 2, y = top ? l.box[1] : D.h - l.box[3], dx = Math.min(Math.abs(c - cx0), Math.abs(D.w - c - cx0), Math.abs(D.w - c - (P0.w - cx0))), d = dx + Math.abs(y - y0) * 2; if (dx < 30 && Math.abs(y - y0) < 14 && d < bd) { bd = d; best = l; } }
+    return best;
+  };
+}
+async function renumber(auto, nAuto) {
+  const e = curItem(), n0 = auto === true ? nAuto : parseInt($('lNum').value, 10); if (!e || !isFinite(n0)) return;
+  const kept = keptPages(), k0 = kept.indexOf(page), src = e.line ? e.line.text : e.text, sk = skel(src), delta = $('lTotL').hidden || !$('lTot').checked ? 0 : pagesDelta(F), P0 = F.pages[page].dims, b0 = e.line ? e.line.box : e.rect, cx0 = (b0[0] + b0[2]) / 2, top = (b0[1] + b0[3]) / 2 < P0.h / 2, y0 = top ? b0[1] : P0.h - b0[3];
+  const found = [], find = matcher(e); let miss = 0; $('lGo').disabled = true;
   try {
     for (const [k, p] of kept.entries()) {
       const n = n0 + k - k0; if (n < 1) { miss++; continue; }
       if (!e.line) { found.push([p, null, n]); continue; }
       if (k % 5 === 0) { status(`ページ番号を探しています… ${k + 1} / ${kept.length}`); await tick(); }
-      const ls = p === page ? [e.line] : await pageLines(F, p), D = F.pages[p].dims; let best = null, bd = 1e9;
-      for (const l of ls) { if (skel(l.text) !== sk) continue; const c = (l.box[0] + l.box[2]) / 2, y = top ? l.box[1] : D.h - l.box[3], dx = Math.min(Math.abs(c - cx0), Math.abs(D.w - c - cx0), Math.abs(D.w - c - (P0.w - cx0))), d = dx + Math.abs(y - y0) * 2; if (dx < 30 && Math.abs(y - y0) < 14 && d < bd) { bd = d; best = l; } }
+      const best = await find(p);
       best ? found.push([p, best, n]) : miss++;
     }
-    mark(); const tpl = { ...e };
+    mark(); const tpl = { ...e }, grp = e.group || e.id, first_ = found.find(x => x[1] || !e.line); if (auto !== true && first_) F.numStart = first_[2];
+    const even = auto !== true && $('lSame').checked, anc = (b, q) => q === 1 ? (b[0] + b[2]) / 2 : q === 2 ? b[2] : b[0], old_ = new Map(F.edits.map(x => [x.id, x]));
     for (const [p, l, n] of found) {
-      if (l) { const old = editOf(l.id), t = old || newEdit(l); t.text = renumText(l.text, n, delta); t.font = tpl.font; if (!old) F.edits.push(t); }
-      else if (p === page) { const t = editOf(e.id); t.text = renumText(src, n, delta); }
-      else { F.edits = F.edits.filter(x => !(x.group === e.id && x.page === p)); const W = F.pages[p].dims.w, H = F.pages[p].dims.h, dy = top ? 0 : H - P0.h, dx = (W - P0.w) / 2; F.edits.push({ ...tpl, id: 'n' + (++uid), group: e.id, page: p, rect: [tpl.rect[0] + dx, tpl.rect[1] + dy, tpl.rect[2] + dx, tpl.rect[3] + dy], text: renumText(src, n, delta) }); }
+      if (l) { const old = old_.get(l.id), t = old || newEdit(l); t.text = renumText(l.text, n, delta); t.numOff = n0 - k0; if (auto !== true) t.font = tpl.font;
+        if (even && l !== e.line) {
+          t.size = tpl.size; const D = F.pages[p].dims, b = l.box, c = (b[0] + b[2]) / 2;
+          if (Math.abs(D.w - P0.w) < 1 && Math.abs(D.h - P0.h) < 1) {
+            const mir = Math.abs(P0.w - c - cx0) + 6 < Math.abs(c - cx0), q = mir ? 2 - tpl.q : tpl.q, x0 = anc(b0, tpl.q) + tpl.dx, x = mir ? P0.w - x0 : x0; t.q = q; t.dx = x - anc(b, q); t.dy = b0[3] + tpl.dy - b[3]; if (Math.abs(t.dx) < 0.3) t.dx = 0; if (Math.abs(t.dy) < 0.3) t.dy = 0;
+          }
+        }
+        if (!old) F.edits.push(t); }
+      else if (p === page) { const t = editOf(e.id); t.text = renumText(src, n, delta); t.group = grp; t.numOff = n0 - k0; }
+      else { F.edits = F.edits.filter(x => !((x.group === grp || x.id === grp) && x.page === p)); const W = F.pages[p].dims.w, H = F.pages[p].dims.h, dy = top ? 0 : H - P0.h, dx = (W - P0.w) / 2; F.edits.push({ ...tpl, id: 'n' + (++uid), group: grp, numOff: n0 - k0, page: p, rect: [tpl.rect[0] + dx, tpl.rect[1] + dy, tpl.rect[2] + dx, tpl.rect[3] + dy], text: renumText(src, n, delta) }); }
     }
     F.edits = F.edits.filter(isEdit); refresh(); status(`${found.length} ページの番号を振り直しました．` + (miss ? `番号が見つからなかった（または 1 より小さくなる）ページが ${miss} ページあります．` : ''), 'ok');
   } catch (x) { console.error(x); status('振り直せませんでした：' + (x.message || x), 'err'); } finally { $('lGo').disabled = false; }
@@ -4274,9 +4375,9 @@ function syncLine() {
   $('lCovL').hidden = !!e.line; $('lCov').checked = !!e.cover; $('lReset').hidden = !e.line; $('lReset').disabled = !e.line || !isEdit(e);
   const src = e.line ? e.line.text : e.text, d = src.match(DIG); $('lRen').hidden = !d || src.length > 14;
   if (d) {
-    const k = [...F.pageDel].filter(p => p < page).length, now = e.text.match(DIG), def = e.line && !editOf(e.id) ? +half(d[0]) - k : now ? +half(now[0]) : 1;
-    if ($('lNum').dataset.k !== e.id + '|' + def + '|' + F.pageDel.size) { $('lNum').value = Math.max(1, def); $('lNum').dataset.k = e.id + '|' + def + '|' + F.pageDel.size; }
-    $('lTotL').hidden = !(d.length === 2 && +half(d[1]) >= +half(d[0]) && F.pageDel.size);
+    const k = (F.pages[page].base ?? page) - keptPages().indexOf(page), now = e.text.match(DIG), def = e.numOff != null ? e.numOff + keptPages().indexOf(page) : e.line && !editOf(e.id) ? +half(d[0]) - k : now ? +half(now[0]) : 1;
+    if ($('lNum').dataset.k !== e.id + '|' + def + '|' + pagesDelta(F)) { $('lNum').value = Math.max(1, def); $('lNum').dataset.k = e.id + '|' + def + '|' + pagesDelta(F); }
+    $('lTotL').hidden = !(d.length === 2 && +half(d[1]) >= +half(d[0]) && pagesDelta(F));
   }
   const no = ++planNo; textPlan(F.doc, e, F.fontCache || (F.fontCache = new Map())).then(p => { if (no === planNo) $('lHint').textContent = !e.line || e.font !== 'orig' || !e.text ? '' : p.miss.length ? `元のフォントに「${p.miss.slice(0, 8).join('')}」が入っていないため，この文字は似たフォントで書きます．` : isEdit(e) ? '元のフォントのまま書けます．' : ''; });
 }
@@ -4285,7 +4386,29 @@ function delPages(list) {
   if (l.length >= kept.length) { status('全部のページは削除できません．1 ページは残してください．', 'err'); return; }
   mark(); for (const p of l) F.pageDel.add(p); sel.clear(); selT = null; fixPage(); $('delBox').hidden = true; refresh(); status(`${l.length} ページを削除しました（「戻す」で取り消せます）．`, 'ok');
 }
-function fixPage() { if (!gonePage(page)) return; const k = keptPages(); page = k.find(p => p > page) ?? k[k.length - 1]; }
+function fixPage() { if (!gonePage(page)) return; const k = keptPages(), at = F.order.indexOf(page < 0 ? 0 : page), src = F.pages[page].base; page = at < 0 ? (k.includes(src) ? src : k[0]) : F.order.slice(at).find(p => k.includes(p)) ?? k[k.length - 1]; }
+async function dupPage(list, btn) {
+  const n = list ? 1 : Math.max(1, Math.min(100, parseInt(half($('dupN').value), 10) || 1)), srcs = list || [page]; btn = btn || $('dupGo'); btn.disabled = true; status('ページを複製しています…');
+  try {
+    if (srcs.some(p => !F.pages[p].ref)) throw new Error('このページは複製できない形式です');
+    stopLineEdit(true); const made = []; let k = 0;
+    for (const src of srcs) {
+      const es = F.edits.filter(e => e.page === src);
+      for (let i = 0; i < n; i++) {
+        const c = await copyPage(F, src), ls = es.some(e => e.line) ? await pageLines(F, c.pi) : []; c.src = src;
+        c.es = es.map(e => { const l = e.line && ls[+e.id.split(':')[1]]; return e.line && !l ? null : { ...e, id: l ? l.id : 'n' + (++uid), group: e.line ? undefined : e.group || e.id, page: c.pi, line: l || null, rect: e.rect && e.rect.slice() }; }).filter(Boolean); made.push(c);
+        for (const w of c.ws) F.widgets.push(w); // names stay unique while more copies are made
+        if (++k % 5 === 0) { status(`ページを複製しています… ${k} / ${n * srcs.length}`); await tick(); }
+      }
+    }
+    const all = new Set(made.flatMap(c => c.ws)); F.widgets = F.widgets.filter(w => !all.has(w)); mark(); const after = new Map();
+    for (const c of made) {
+      const prev = after.get(c.src) ?? c.src; F.order.splice(F.order.indexOf(prev) + 1, 0, c.pi); after.set(c.src, c.pi); F.widgets.push(...c.ws); F.edits.push(...c.es);
+      for (const w of F.widgets.filter(w => w.isNew && !w.deleted && w.page === c.src)) F.widgets.push({ ...w, id: ++uid, page: c.pi, name: newName(w.type === 'check' ? 'チェック' : '追加'), cur: clone(w.cur), spr: undefined, lastSpr: undefined });
+    }
+    sel.clear(); selT = null; if (mode === 'pages') selP = new Set(made.map(c => c.pi)); else page = made[0].pi; $('dupBox').hidden = true; refresh(); status(`${made.length} 枚複製して，元のページのすぐ後ろに入れました（「戻す」で取り消せます）．`, 'ok');
+  } catch (e) { console.error(e); status('複製できませんでした：' + (e.message || e), 'err'); } finally { btn.disabled = false; if (mode === 'pages') renderPages(); }
+}
 function parsePages(t) {
   const kept = keptPages(), out = []; t = half(t).replace(/[ー－〜～―]/g, '-').replace(/[、，]/g, ','); if (!t.trim()) return null;
   for (const x of t.split(',')) { const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(x); if (!m) return null; const a = +m[1], b = +(m[2] || m[1]); if (a < 1 || b > kept.length || a > b) return null; for (let i = a; i <= b; i++) out.push(kept[i - 1]); }
@@ -4294,7 +4417,9 @@ function parsePages(t) {
 function wirePages() {
   $('mText').onclick = () => { setMode('text'); refresh(); };
   $('lPlace').onclick = () => { placing = !placing; selT = null; refresh(); };
-  $('delP').onclick = () => { $('delBox').hidden = !$('delBox').hidden; if (!$('delBox').hidden) { $('delR').value = keptPages().indexOf(page) + 1; $('delR').focus(); $('delR').select(); } };
+  $('dupP').onclick = () => { $('delBox').hidden = true; $('dupBox').hidden = !$('dupBox').hidden; if (!$('dupBox').hidden) { $('dupN').value = 1; $('dupN').focus(); $('dupN').select(); } };
+  $('dupGo').onclick = () => dupPage(); $('dupN').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('dupGo').click(); };
+  $('delP').onclick = () => { $('dupBox').hidden = true; $('delBox').hidden = !$('delBox').hidden; if (!$('delBox').hidden) { $('delR').value = keptPages().indexOf(page) + 1; $('delR').focus(); $('delR').select(); } };
   $('delGo').onclick = () => { const l = parsePages($('delR').value); l ? delPages(l) : status('ページの指定を確認してください（例：3 または 2,5-7）．', 'err'); };
   $('delR').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('delGo').click(); };
   $('lTxt').oninput = v => { const e = curItem(); if (e) changeItem(e, t => { t.text = v.target.value.replace(/\n/g, ' '); }, 'lt'); };
@@ -4327,6 +4452,113 @@ function textMove(d, q) {
   if (!d.id || d.touch) return; const dx = q[0] - d.p[0], dy = q[1] - d.p[1];
   if (!d.on) { if (Math.hypot(dx, dy) * scale() < 5) return; selT = d.id; const e = curItem(); if (!e) return; d.on = true; mark(); let t = editOf(e.id); if (!t) F.edits.push(t = { ...e }); d.t = t; d.o = { dx: t.dx, dy: t.dy, rect: t.rect && t.rect.slice() }; }
   if (d.t.line) { d.t.dx = d.o.dx + dx; d.t.dy = d.o.dy + dy; } else d.t.rect = [d.o.rect[0] + dx, d.o.rect[1] + dy, d.o.rect[2] + dx, d.o.rect[3] + dy]; drawFields();
+}
+
+/* ---------- all pages at a glance: order, copies, deletion, numbers ---------- */
+let selP = new Set(), dragP = false, thumbQ = Promise.resolve(), thumbIO = null;
+const thumbs = new Map(); // page → { key, canvas }
+const TW = 150;
+const pageKey = p => JSON.stringify([F.edits.filter(e => e.page === p).map(e => [e.id, e.text, e.font, e.size, e.q, e.dx, e.dy, e.rect, e.cover]), F.widgets.filter(w => w.page === p && (w.isNew || w.deleted || isChanged(w))).map(w => [w.id, w.deleted, w.cur])]);
+async function drawThumb(p, key) {
+  const pg = await previewPage(p).catch(() => F.pages[p]), hide = new Set(F.widgets.filter(w => w.page === p && !w.isNew && (w.deleted || isChanged(w))).map(w => w.dict));
+  const cv = await renderPageTo(F.doc, pg, TW * 2, { skipAnnot: d => hide.has(d) }), x = cv.getContext('2d'), s = cv.width / F.pages[p].dims.w;
+  for (const w of F.widgets) { // changed boxes in a simple form
+    if (w.page !== p || w.deleted || !(w.isNew || isChanged(w))) continue; const b = toDisp(w).map(v => v * s);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.strokeStyle = '#8a94ad'; x.lineWidth = 1; x.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+    if (isText(w)) { const t = shownText(w); if (t) { x.save(); x.beginPath(); x.rect(b[0], b[1], b[2] - b[0], b[3] - b[1]); x.clip(); x.fillStyle = daColor(w.daRest); x.font = `${(w.cur.size || Math.min(12, (b[3] - b[1]) / s * 0.75)) * s}px ${cssForBase(fontBase(F, w.cur.font)).fam}`; x.textBaseline = 'middle'; x.fillText(t.split(/[\r\n]/)[0], b[0] + 2, (b[1] + b[3]) / 2); x.restore(); } }
+    else { const im = sprite(w); if (im) x.drawImage(im, b[0], b[1], b[2] - b[0], b[3] - b[1]); }
+  }
+  const el = mkCanvas2(cv); el.className = ''; cv.width = cv.height = 0; thumbs.set(p, { key, canvas: el }); return el;
+}
+function renderPages() {
+  const on = mode === 'pages'; $('pgView').hidden = !on; $('cols').hidden = on; if (!on) return;
+  const kept = keptPages(), g = $('pgGrid'), top = g.scrollTop; selP = new Set([...selP].filter(p => kept.includes(p)));
+  if (thumbIO) thumbIO.disconnect(); const form = F;
+  thumbIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const el = e.target, p = +el.dataset.p; thumbIO.unobserve(el); thumbQ = thumbQ.then(async () => { if (F !== form || !el.isConnected) return; const cv = await drawThumb(p, el.dataset.key); if (el.isConnected) el.querySelector('.th').replaceChildren(cv); await tick(); }).catch(x => console.warn(x)); } }, { rootMargin: '300px' });
+  g.textContent = '';
+  kept.forEach((p, k) => {
+    const el = document.createElement('div'), d = F.pages[p].dims, key = pageKey(p), t = thumbs.get(p); el.className = 'pg' + (selP.has(p) ? ' sel' : ''); el.dataset.p = p; el.dataset.key = key; el.draggable = true; el.tabIndex = 0;
+    const th = document.createElement('div'), h = Math.min(TW * 1.45, TW * d.h / d.w); th.className = 'th'; th.style.height = h + 'px'; th.style.width = h * d.w / d.h + 'px'; if (t) th.append(t.canvas); el.append(th);
+    const c = document.createElement('div'); c.className = 'no'; c.textContent = k + 1; const o = F.pages[p].base ?? p, m = document.createElement('small'); m.textContent = isCopy(F, p) ? `元の ${o + 1} の複製` : o !== k ? `元は ${o + 1}` : ''; c.append(m); el.append(c); g.append(el);
+    if (!t || t.key !== key) thumbIO.observe(el);
+  });
+  g.scrollTop = top;
+  const n = selP.size; $('pgSel').textContent = n ? `${n} ページを選択中` : 'ページを押して選んでください'; for (const i of ['mvF', 'mvU', 'mvD', 'mvL', 'mvGo', 'pgDup', 'pgOpen']) $(i).disabled = !n; $('pgDel').disabled = !n || n >= kept.length;
+}
+function movePages(list, at) { // at: position in the remaining list where the pages go
+  const kept = keptPages(), mv = kept.filter(p => list.includes(p)), rest = kept.filter(p => !list.includes(p)); if (!mv.length) return;
+  const now = [...rest]; now.splice(Math.max(0, Math.min(rest.length, at)), 0, ...mv); if (same(now, kept)) return;
+  mark(); F.order = [...now, ...F.order.filter(p => F.pageDel.has(p))]; refresh(); status('ページの順番を変えました（「戻す」で取り消せます）．', 'ok');
+}
+const isReordered = f => { let last = -1; for (const i of keptPages(f)) if (!isCopy(f, i)) { if (i < last) return true; last = i; } return false; };
+// looks for the printed page numbers: same place, same form, rising by one
+async function findNumbers() {
+  const kept = keptPages(), own = F.edits.find(e => !e.line && e.numOff != null && kept.includes(e.page)); if (own) return { page: own.page, id: own.id };
+  const base = kept.filter(p => !isCopy(F, p)).sort((a, b) => a - b), step = Math.max(1, Math.floor(base.length / 12)), pick = base.filter((_, i) => i % step === 0 || i === base.length - 1), groups = new Map();
+  for (const [i, p] of pick.entries()) {
+    status(`ページ番号を探しています… ${i + 1} / ${pick.length}`); await tick(); const D = F.pages[p].dims;
+    for (const l of await pageLines(F, p)) {
+      const d = l.text.match(DIG), cy = (l.box[1] + l.box[3]) / 2; if (!d || l.text.length > 14 || /\p{L}/u.test(l.text.replace(/ページ|頁|page|of|全|中|計|p|ー/gi, '')) || (cy > D.h * 0.16 && cy < D.h * 0.84)) continue;
+      const top = cy < D.h / 2, key = `${skel(l.text)}|${+half(d[0]) - p}|${top}|${Math.round((top ? l.box[1] : D.h - l.box[3]) / 14)}`; const g = groups.get(key) || []; g.push(l); groups.set(key, g);
+    }
+  }
+  const edge = l => Math.min(l.box[1], F.pages[l.page].dims.h - l.box[3]);
+  let best = null; for (const g of groups.values()) { const n = new Set(g.map(l => l.page)).size; if ((n >= 2 || pick.length === 1) && n > pick.length * 0.3 && (!best || n > best.n || (n === best.n && edge(g[0]) < edge(best.l)))) best = { n, l: g[0] }; }
+  return best && { page: best.l.page, id: best.l.id };
+}
+async function autoNumber() {
+  $('pgNum').disabled = true;
+  try {
+    const f = await findNumbers();
+    if (!f) { status('ページ番号を自動で見つけられませんでした．「ページの文字」で番号を押し，「全ページ振り直す」を使ってください．', 'err'); return; }
+    const p0 = page; page = f.page; mode = 'text'; curLines = await pageLines(F, page); curLines.forP = page; selT = f.id; syncLine(); $('lTot').checked = true;
+    // the first page that carries a number keeps the number the document started with
+    const e = curItem(), find = matcher(e), kept = keptPages(); let n1 = F.numStart, k1 = -1;
+    if (n1 == null) { n1 = 1; if (e.line) for (let b = 0; b < F.pages.length; b++) { if (isCopy(F, b)) continue; const l = await find(b); if (l) { n1 = +half(l.text.match(DIG)[0]); break; } } }
+    for (const [k, p] of kept.entries()) if (await find(p)) { k1 = k; break; }
+    await renumber(true, n1 - k1 + kept.indexOf(page)); selT = null; page = p0; fixPage(); setMode('pages'); refresh();
+  } catch (e) { console.error(e); status('更新できませんでした：' + (e.message || e), 'err'); } finally { $('pgNum').disabled = false; if (mode !== 'pages') { setMode('pages'); refresh(); } }
+}
+// one size for many pieces of text
+async function sameSize() {
+  const e = curItem(); if (!e) return; const where = $('szWhere').value, z = e.size, todo = []; $('szGo').disabled = true;
+  try {
+    const P0 = F.pages[page].dims, b = e.line ? e.line.box : e.rect, cx = (b[0] + b[2]) / 2, top = (b[1] + b[3]) / 2 < P0.h / 2, y0 = top ? b[1] : P0.h - b[3], kept = keptPages();
+    for (const [k, p] of (where === 'page' ? [page] : kept).entries()) {
+      if (k % 5 === 4) { status(`文字を調べています… ${k + 1} / ${kept.length}`); await tick(); }
+      const D = F.pages[p].dims;
+      for (const l of await pageLines(F, p)) {
+        if (where === 'spot') { const c = (l.box[0] + l.box[2]) / 2, dx = Math.min(Math.abs(c - cx), Math.abs(D.w - c - cx), Math.abs(l.box[0] - b[0]), Math.abs(l.box[2] - b[2])), y = top ? l.box[1] : D.h - l.box[3]; if (dx > 12 || Math.abs(y - y0) > 14) continue; }
+        todo.push(l);
+      }
+      for (const x of F.edits) if (!x.line && x.page === p && (where !== 'spot' || x.group === (e.group || e.id) || x.id === (e.group || e.id))) todo.push(x);
+    }
+    mark(); let n = 0; const old = new Map(F.edits.map(x => [x.id, x]));
+    for (const l of todo) { let t = old.get(l.id); if (!t) { t = newEdit(l); if (Math.abs(t.size - z) < 0.01) continue; F.edits.push(t); } if (t.size !== z) n++; t.size = z; }
+    F.edits = F.edits.filter(isEdit); refresh(); status(`${n} か所の文字を ${z} pt にそろえました（「戻す」で取り消せます）．`, 'ok');
+  } catch (x) { console.error(x); status('そろえられませんでした：' + (x.message || x), 'err'); } finally { $('szGo').disabled = false; }
+}
+function wireGrid() {
+  const g = $('pgGrid'), at = el => el && el.closest('.pg'), list = () => keptPages().filter(p => selP.has(p)); let last = null, lastT = 0, lastP = -1;
+  $('mPages').onclick = () => { setMode('pages'); selP = new Set([page]); refresh(); };
+  g.onclick = e => {
+    const el = at(e.target); if (!el) { selP.clear(); renderPages(); return; } const p = +el.dataset.p, k = keptPages(), now = performance.now();
+    if (lastP === p && now - lastT < 450) { page = p; setMode('select'); refresh(); return; } lastP = p; lastT = now;
+    if (e.shiftKey && last != null && k.includes(last)) { const [a, b] = [k.indexOf(last), k.indexOf(p)].sort((x, y) => x - y); for (let i = a; i <= b; i++) selP.add(k[i]); }
+    else if (e.ctrlKey || e.metaKey || $('pgMulti').checked) selP.has(p) ? selP.delete(p) : selP.add(p); else selP = new Set([p]);
+    last = p; renderPages();
+  };
+  g.ondragstart = e => { const el = at(e.target); if (!el) return; const p = +el.dataset.p; if (!selP.has(p)) { selP = new Set([p]); for (const x of g.children) x.classList.toggle('sel', x === el); } dragP = true; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'page'); };
+  const where = e => { const el = at(e.target); if (!el) return null; const r = el.getBoundingClientRect(); return { el, after: e.clientX > r.left + r.width / 2 }; }, clear = () => { for (const x of g.querySelectorAll('.before,.after')) x.classList.remove('before', 'after'); };
+  g.ondragover = e => { if (!dragP) return; e.preventDefault(); clear(); const w = where(e); if (w) w.el.classList.add(w.after ? 'after' : 'before'); const r = g.getBoundingClientRect(); if (e.clientY < r.top + 40) g.scrollTop -= 14; else if (e.clientY > r.bottom - 40) g.scrollTop += 14; };
+  g.ondrop = e => { if (!dragP) return; e.preventDefault(); const w = where(e); clear(); const l = list(), k = keptPages(); const i = w ? k.indexOf(+w.el.dataset.p) + (w.after ? 1 : 0) : k.length; movePages(l, k.slice(0, i).filter(p => !l.includes(p)).length); };
+  g.ondragend = () => { dragP = false; clear(); };
+  const pos = d => { const k = keptPages(), l = list(), rest = k.filter(p => !l.includes(p)), i = d < 0 ? k.indexOf(l[0]) : k.indexOf(l[l.length - 1]); movePages(l, k.slice(0, d < 0 ? i : i + 1).filter(p => rest.includes(p)).length + d); };
+  $('mvU').onclick = () => pos(-1); $('mvD').onclick = () => pos(1); $('mvF').onclick = () => movePages(list(), 0); $('mvL').onclick = () => movePages(list(), 1e9);
+  $('mvGo').onclick = () => { const n = parseInt(half($('mvN').value), 10); if (n >= 1 && n <= keptPages().length) movePages(list(), n - 1); else status('移動先のページ番号を確認してください．', 'err'); }; $('mvN').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('mvGo').click(); };
+  $('pgDup').onclick = () => dupPage(list(), $('pgDup')); $('pgDel').onclick = () => { delPages(list()); }; $('pgOpen').onclick = () => { page = list()[0]; setMode('select'); refresh(); };
+  $('pgAll').onclick = () => { const k = keptPages(); selP = selP.size === k.length ? new Set() : new Set(k); renderPages(); }; $('pgNum').onclick = autoNumber; $('szGo').onclick = sameSize;
+  $('szAll').onclick = () => { const w = selected().find(isText); if (!w) return; mark(); let n = 0; for (const x of live()) if (isText(x) && x.cur.size !== w.cur.size) { x.cur.size = w.cur.size; n++; } refresh(); status(`${n} 個の枠を ${sizeName(w.cur.size)} にそろえました（「戻す」で取り消せます）．`, 'ok'); };
 }
 
 /* ---------- panel ---------- */
@@ -4419,7 +4651,7 @@ function syncPanel() {
   $('pAct').hidden = isD; $('dup').disabled = !s.length || s.some(w => w.type !== 'text' && w.type !== 'check');
 }
 function renderList() {
-  const tb = $('list'); tb.textContent = ''; const l = F.widgets.filter(w => !(w.isNew && w.deleted) && !gonePage(w.page)), kp = keptPages();
+  const tb = $('list'); tb.textContent = ''; const l = F.widgets.filter(w => !(w.isNew && w.deleted) && !gonePage(w.page)), kp = keptPages(); l.sort((a, b) => kp.indexOf(a.page) - kp.indexOf(b.page));
   $('lCount').textContent = l.length;
   for (const w of l) {
     const tr = document.createElement('tr'); tr.dataset.id = w.id; tr.className = (sel.has(w.id) && !w.deleted ? 'on ' : '') + (w.deleted ? 'del' : '');
@@ -4434,17 +4666,18 @@ function renderList() {
 function refresh(force) {
   if (!F) return;
   const kp = keptPages(), ki = kp.indexOf(page); $('pgNo').textContent = `${ki + 1} / ${kp.length}`; $('prev').disabled = ki <= 0; $('next').disabled = ki === kp.length - 1; $('delP').disabled = kp.length < 2;
-  for (const i of ['mMulti', 'allP', 'allD']) $(i).hidden = mode === 'text';
+  for (const i of ['mMulti', 'allP', 'allD']) $(i).hidden = mode === 'text' || mode === 'pages';
+  for (const i of ['gNav', 'gZoom', 'gSmp']) $(i).hidden = mode === 'pages'; if (mode === 'pages') $('dupBox').hidden = $('delBox').hidden = true;
   $('zoomL').textContent = Math.round(zoom * 100) + '%'; $('undo').disabled = !hist.length; $('redo').disabled = !redo.length;
   $('stage').classList.toggle('adding', mode === 'add' || (mode === 'text' && placing)); $('stage').classList.toggle('texting', mode === 'text');
   if (ed && (ed.w.deleted || ed.w.page !== page || gonePage(ed.w.page))) { const x = ed.el; ed = null; x.onblur = null; x.remove(); }
-  drawBase(force); drawFields(); placeEditor(); syncPanel(); renderList(); loadLines();
+  renderPages(); if (mode !== 'pages') { drawBase(force); drawFields(); placeEditor(); syncPanel(); loadLines(); } renderList();
   const c = { a: 0, d: 0, m: 0 }; for (const w of F.widgets) { if (gonePage(w.page)) continue; if (w.isNew) { if (!w.deleted) c.a++; } else if (w.deleted) c.d++; else if (isChanged(w)) c.m++; }
-  const te = F.edits.filter(e => !gonePage(e.page) && isEdit(e)).length, pd = F.pageDel.size;
-  $('sum').textContent = [c.a + c.d + c.m && `枠：追加 ${c.a}・削除 ${c.d}・変更 ${c.m}`, te && `ページの文字：${te} か所`, pd && `削除したページ：${pd}`].filter(Boolean).join('　') || '変更はまだありません';
-  $('save').disabled = !(c.a + c.d + c.m + te + pd) || !!F.block;
+  const te = F.edits.filter(e => !gonePage(e.page) && isEdit(e)).length, pd = [...F.pageDel].filter(i => !isCopy(F, i)).length, pc = keptPages().filter(i => isCopy(F, i)).length, ro = +isReordered(F);
+  $('sum').textContent = [c.a + c.d + c.m && `枠：追加 ${c.a}・削除 ${c.d}・変更 ${c.m}`, te && `ページの文字：${te} か所`, pc && `複製したページ：${pc}`, pd && `削除したページ：${pd}`, ro && 'ページの順番を変更'].filter(Boolean).join('　') || '変更はまだありません';
+  $('save').disabled = !(c.a + c.d + c.m + te + pd + pc + ro) || !!F.block;
 }
-function setMode(m) { mode = m; $('mSel').classList.toggle('on', m === 'select'); $('mAdd').classList.toggle('on', m === 'add'); $('keepL').hidden = m !== 'add'; $('mText').classList.toggle('on', m === 'text'); if (m !== 'select') sel.clear(); if (m !== 'text') { stopLineEdit(true); selT = null; placing = false; } }
+function setMode(m) { mode = m; $('mSel').classList.toggle('on', m === 'select'); $('mAdd').classList.toggle('on', m === 'add'); $('keepL').hidden = m !== 'add'; $('mText').classList.toggle('on', m === 'text'); $('mPages').classList.toggle('on', m === 'pages'); if (m !== 'select') sel.clear(); if (m !== 'text') { stopLineEdit(true); selT = null; placing = false; } }
 const go = d => { const k = keptPages(); stopLineEdit(true); selT = null; page = k[Math.max(0, Math.min(k.length - 1, k.indexOf(page) + d))]; refresh(); };
 
 /* ---------- open / save ---------- */
@@ -4459,7 +4692,7 @@ async function openFile(file) {
       catch (e) { if (e.message !== 'PASSWORD') throw e; pw = prompt((again ? 'パスワードが違います．\n' : '') + 'この PDF を開くパスワードを入力してください（この端末の中だけで使います）'); if (pw == null) { $('msg').textContent = '開くのを中止しました．'; return; } }
     }
     const pages = await doc.pages(); if (!pages.length) throw new Error('ページが見つかりません');
-    F = await loadForm(doc, pages); fileName = file.name; page = 0; zoom = 1; sel.clear(); selT = null; curLines = []; hist = []; redo = []; saved = true; baseKey = ''; basePage = -1; setMode('select');
+    F = await loadForm(doc, pages); fileName = file.name; page = 0; zoom = 1; sel.clear(); selT = null; curLines = []; thumbs.clear(); selP.clear(); hist = []; redo = []; saved = true; baseKey = ''; basePage = -1; setMode('select');
     const first = F.widgets[0]; if (first && !F.widgets.some(w => w.page === 0)) page = first.page;
     $('msg').textContent = ''; $('fname').textContent = file.name; $('outName').value = file.name; $('out').textContent = ''; status('');
     const n = $('notes'); n.textContent = ''; for (const t of [F.block, ...F.notes]) if (t) { const d = document.createElement('div'); d.textContent = t; if (t === F.block) d.className = 'block'; n.append(d); }
@@ -4488,10 +4721,10 @@ const drop = $('drop'), file = $('file');
 file.onchange = () => { const f = file.files[0]; file.value = ''; if (f) openFile(f); };
 drop.onclick = e => { if (!e.target.closest('label')) file.click(); };
 drop.onkeydown = e => { if (e.target === drop && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); file.click(); } };
-for (const t of ['dragenter', 'dragover']) document.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); });
+for (const t of ['dragenter', 'dragover']) document.addEventListener(t, e => { if (dragP) return; e.preventDefault(); drop.classList.add('over'); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) drop.classList.remove('over'); });
 document.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) openFile(f); });
-wire(); wirePages();
+wire(); wirePages(); wireGrid();
 $('mSel').onclick = () => { setMode('select'); refresh(); }; $('mAdd').onclick = () => { setMode('add'); refresh(); };
 $('mMulti').onclick = () => { multiSel = !multiSel; $('mMulti').classList.toggle('on', multiSel); };
 $('undo').onclick = () => stepHist(hist, redo); $('redo').onclick = () => stepHist(redo, hist);
@@ -4547,6 +4780,7 @@ document.addEventListener('click', e => { if (F && downOut && outside(e) && (sel
 document.addEventListener('keydown', e => {
   if (F && e.key === 'Escape' && !e.isComposing) { // works from the settings too
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    if (mode === 'pages' && selP.size) { selP.clear(); refresh(); return; }
     lastTap = {}; const inText = mode === 'text' && (selT || placing); selT = null; placing = false; if (!inText) setMode('select'); sel.clear(); refresh(); return;
   }
   if (!F || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') return;
@@ -4554,7 +4788,8 @@ document.addEventListener('keydown', e => {
   if (c && k === 'z') { e.preventDefault(); e.shiftKey ? stepHist(redo, hist) : stepHist(hist, redo); }
   else if (c && k === 'y') { e.preventDefault(); stepHist(redo, hist); }
   else if (c && k === 'd') { e.preventDefault(); dupSel(); }
-  else if (c && k === 'a') { e.preventDefault(); $('allP').click(); }
+  else if (c && k === 'a') { e.preventDefault(); $(mode === 'pages' ? 'pgAll' : 'allP').click(); }
+  else if (mode === 'pages' && (k === 'delete' || k === 'backspace')) { e.preventDefault(); if (selP.size) delPages([...selP]); }
   else if (k === 'delete' || k === 'backspace') { if (sel.size) { e.preventDefault(); delSel(); } else if (curItem()) { e.preventDefault(); delItem(); } }
   else if (k === 'enter' && curItem() && e.target === document.body) { e.preventDefault(); startLineEdit(curItem()); }
   else if ((k === 'enter' || k === 'f2') && sel.size === 1 && !/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName)) { e.preventDefault(); activate(selected()[0]); }
