@@ -72,6 +72,19 @@
   #kindPick .ic.wide, #m-merge .ic.wide { width:auto; padding:0 10px; font-size:12.5px; }
   #mergeGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:10px; margin:10px 0 4px; max-height:600px; overflow:auto; padding:4px; }
   #mergeGrid:empty { display:none; }
+  .ordp { margin:0 0 16px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 14px; }
+  .ordp summary { cursor:pointer; font-weight:600; font-size:14px; }
+  #ordGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(124px, 1fr)); gap:10px; margin:10px 0 4px; max-height:520px; overflow:auto; padding:4px; }
+  #ordGrid:empty { display:none; }
+  .ocell { cursor:default; min-height:170px; }
+  .ocell .mtools, .mcell .mtools { display:flex; gap:3px; flex-wrap:wrap; justify-content:center; }
+  .ocell .mtools .ic, .mcell .otools .ic { width:26px; height:26px; font-size:13px; padding:0; background:var(--card); }
+  .mcell .otools { display:flex; gap:3px; justify-content:center; }
+  [data-a=drag] { cursor:grab; touch-action:none; }
+  .pcell.dragging { opacity:.4; }
+  .pcell.dropL { box-shadow:-4px 0 0 0 var(--accent); }
+  .pcell.dropR { box-shadow:4px 0 0 0 var(--accent); }
+  .pcell.blank canvas { outline:1px dashed #bbb; }
   .mcell { cursor:default; min-height:178px; }
   .mcell .mtools { display:flex; gap:4px; }
   .mcell .mtools .ic { width:28px; height:26px; font-size:14px; padding:0; background:var(--card); }
@@ -154,7 +167,7 @@
   </div>
   <div id="pnHold" hidden></div>
   <h1>PDF 割り付け・結合・分割・トリミング・画像</h1>
-  <p class="ver">バージョン 2026-12-16 16:10</p>
+  <p class="ver">バージョン 2026-12-25 05:30</p>
   <p class="lead">ブラウザ内だけで処理し，ファイルは外部に送信されません．「画像」以外の機能はページを画像化しないので，文字や図形は劣化しません．</p>
 
   <div class="tabs" id="tabs"><button data-m="nup" class="on">割り付け</button><button data-m="merge">結合</button><button data-m="split">分割</button><button data-m="trim">トリミング</button><button data-m="img">画像</button><button data-m="erase">枠消し</button><button data-m="hide">隠し文字</button><button data-m="comp">圧縮</button></div>
@@ -190,12 +203,19 @@
     <label>区切り線
       <select id="divider"><option value="none">なし</option><option value="frame" selected>枠線</option><option value="solid">実線</option><option value="dash">破線</option></select>
     </label>
+    <label>大きさの違うページ
+      <select id="sizeMode"><option value="fit" selected>枠いっぱいに（ページごとに拡大縮小）</option><option value="same">縮尺をそろえる（大きさの比率をそのまま）</option><option value="actual">実寸（入らないものだけ縮小）</option><option value="pack">詰めて並べる（同じ縮尺で用紙にできるだけ多く）</option></select>
+    </label>
+    <label id="packScaleWrap" hidden>縮尺
+      <select id="packScale"><option value="1" selected>100%（実寸）</option><option value="0.85">85%</option><option value="0.71">71%（A4→A5 相当）</option><option value="0.5">50%</option><option value="0.35">35%</option></select>
+    </label>
     <label><input id="fileBreak" type="checkbox" checked> ファイルごとに新しい用紙から</label>
     <label><input id="rotate" type="checkbox"> 向きの合わないページを回転</label>
     <label><input id="annots" type="checkbox" checked> 注釈・フォーム入力を含める</label>
   </div>
 
   <div class="pnSlot" data-mode="nup"></div>
+  <div class="ordSlot" data-mode="nup"></div>
 
   <div class="pv">
     <div class="pvhead">
@@ -211,6 +231,16 @@
     </div>
   </div>
   </section>
+
+  <details id="ordPanel" class="ordp" hidden>
+    <summary id="ordSum">ページの並び替え・空白ページ</summary>
+    <p class="note" style="color:var(--sub);font-size:13px;margin:8px 0 0">⠿ をドラッグするか ◀ ▶ で順番を変えます．＋ でそのページのあとに空白ページ（ページ番号は付きません）を入れます．この順番は割り付け・結合・分割などすべてに使われます．</p>
+    <div class="opts" style="margin-top:8px">
+      <button class="ic wide" id="ordFirst" type="button">先頭に空白ページ</button>
+      <button class="ic wide" id="ordReset" type="button">元の順番に戻す</button>
+    </div>
+    <div id="ordGrid"></div>
+  </details>
 
   <section id="m-merge" hidden>
     <div class="pv">
@@ -246,8 +276,10 @@
         <button class="ic wide" id="mRotL" type="button">⟲ すべて左に回転</button>
         <button class="ic wide" id="mRotR" type="button">⟳ すべて右に回転</button>
         <button class="ic wide" id="mReset" type="button">回転・除外を元に戻す</button>
+        <button class="ic wide" id="mOrdFirst" type="button">先頭に空白ページ</button>
+        <button class="ic wide" id="mOrdReset" type="button">元の順番に戻す</button>
       </div>
-      <p class="note" style="color:var(--sub);font-size:13px;margin:8px 0 0">各ページの ⟲ ⟳ で回転，✕ でそのページを含めない（もう一度押すと戻る）．ファイルの順番は上のリストの ▲▼ で変えられます．</p>
+      <p class="note" style="color:var(--sub);font-size:13px;margin:8px 0 0">各ページの ⠿ をドラッグするか ◀ ▶ で順番を変え，＋ でそのページのあとに空白ページ（ページ番号は付きません）を入れます．⟲ ⟳ で回転，✕ でそのページを含めない（もう一度押すと戻る）．この順番は割り付け・分割などにも使われます．</p>
       <div id="mergeGrid"></div>
       <div class="actions">
         <button class="btn" id="mergeBtn" disabled>結合して作成</button>
@@ -522,6 +554,7 @@
   <section id="m-split" hidden>
     <div class="pv">
       <div class="pnSlot" data-mode="split" style="margin-bottom:12px"></div>
+      <div class="ordSlot" data-mode="split" style="margin-bottom:12px"></div>
       <div class="opts" style="margin-bottom:12px">
         <label><input type="radio" name="splitKind" value="pick" checked> ページを抜き出す</label>
         <label><input type="radio" name="splitKind" value="file"> ページごとにファイルを分ける</label>
@@ -1587,14 +1620,39 @@ function fitChunk(geom, chunk, rotate) {
     let rot = 0, s = Math.min(cw / d.w, ch / d.h);
     if (rotate) { const s2 = Math.min(cw / d.h, ch / d.w); if (s2 > s * 1.02) { s = s2; rot = 270; } }
     const w = (rot ? d.h : d.w) * s, h = (rot ? d.w : d.h) * s;
-    const it = { idx: e.idx, rot, s, x: c.x + (cw - w) / 2, y: c.y + (ch - h) / 2, w, h };
+    const it = { idx: e.idx, rot, s, x: c.x + (cw - w) / 2, y: c.y + (ch - h) / 2, w, h, cell: c, d };
     if (geom.notes) it.notes = geom.notes(it, c);
     return it;
   });
 }
 const resolveOrient = (opt, n) => opt.orient === 'L' || opt.orient === 'P' ? opt.orient : GRIDS[n].d;
 // entries: [{ d:{w,h}, idx, file }]
+// 詰めて並べる: pages at actual size (smaller only when they do not fit) in rows, as many as fit on each sheet
+function packSheets(entries, opt) {
+  const orient = opt.orient === 'L' ? 'L' : 'P', sheets = [];
+  const base = () => { const g = sheetGeom(1, orient, opt, 1); g.cells = []; g.dividers = []; return g; };
+  let sh = null, x = 0, y = 0, rowH = 0, lastFile = null;
+  for (const e of entries) {
+    if (!sh || (opt.fileBreak && sh.items.length && e.file !== lastFile)) { sh = base(); sheets.push(sh); x = y = rowH = 0; }
+    const A = sheetGeom(1, orient, opt, 1).cells[0], gap = 4 * sh.k * MM, lab = sh.lab;
+    const ps = +opt.packScale || 1, fits = (w, h) => w <= A.w + 0.01 && h + lab <= A.h + 0.01;
+    let rot = 0, w = e.d.w, h = e.d.h, s = ps; // w, h: page size before scaling (turned when rot)
+    if (!fits(w * s, h * s) && opt.rotate && fits(h * s, w * s)) { rot = 270; [w, h] = [h, w]; }
+    if (!fits(w * s, h * s)) { // too large even so: shrink to the sheet (turning it if that gives more)
+      s = Math.min(A.w / w, (A.h - lab) / h);
+      if (opt.rotate) { const s2 = Math.min(A.w / h, (A.h - lab) / w); if (s2 > s * 1.02) { rot = rot ? 0 : 270; [w, h] = [h, w]; s = s2; } }
+    }
+    w *= s; h *= s;
+    if (x > 0 && x + w > A.w + 0.01) { x = 0; y += rowH + gap; rowH = 0; } // next row
+    if (sh.items.length && y + h + lab > A.h + 0.01) { sh = base(); sheets.push(sh); x = y = rowH = 0; } // next sheet
+    const it = { idx: e.idx, rot, s, x: A.x + x, y: A.y + y, w, h };
+    sh.items.push(it); sh.cells.push({ x: it.x, y: it.y, w, h: h + lab });
+    x += w + gap; rowH = Math.max(rowH, h + lab); lastFile = e.file;
+  }
+  return sheets;
+}
 function planSheets(entries, opt) {
+  if (opt.sizeMode === 'pack') return packSheets(entries, opt);
   const n = +opt.n, per = n, chunks = [];
   let cur = [];
   for (const e of entries) {
@@ -1602,14 +1660,24 @@ function planSheets(entries, opt) {
     cur.push(e);
   }
   if (cur.length) chunks.push(cur);
-  return chunks.map(ch => {
-    const aspect = ch[0].d.w / ch[0].d.h;
+  const sheets = chunks.map(ch => {
+    const as = ch.map(e => e.d.w / e.d.h).sort((a, b) => a - b), aspect = as[Math.floor(as.length / 2)]; // a typical page of the sheet, not just the first
     const mk = o => { const g = sheetGeom(n, o, opt, aspect); g.items = fitChunk(g, ch, opt.rotate); return g; };
     if (opt.orient !== 'auto') return mk(resolveOrient(opt, n));
     const def = mk(GRIDS[n].d), alt = mk(GRIDS[n].d === 'L' ? 'P' : 'L');
     const area = s => s.items.reduce((t, i) => t + i.w * i.h, 0);
     return area(alt) > area(def) * 1.03 ? alt : def;
   });
+  // same scale for all pages (sizes keep their proportions), or actual size where it fits
+  if (opt.sizeMode === 'same' || opt.sizeMode === 'actual') {
+    let sMin = Infinity; for (const sh of sheets) for (const it of sh.items) sMin = Math.min(sMin, it.s);
+    for (const sh of sheets) for (const it of sh.items) {
+      const s = opt.sizeMode === 'same' ? sMin : Math.min(1, it.s), k = s / it.s, c = it.cell, ch = c.h - sh.lab;
+      it.w *= k; it.h *= k; it.s = s; it.x = c.x + (c.w - it.w) / 2; it.y = c.y + (ch - it.h) / 2;
+      if (sh.notes) it.notes = sh.notes(it, c);
+    }
+  }
+  return sheets;
 }
 function noteLines(r, gap) {
   const cnt = Math.max(3, Math.round((r.y1 - r.y0) / gap)), step = (r.y1 - r.y0) / cnt, ys = [];
@@ -1720,8 +1788,9 @@ async function makeForm(cp, pg, opt, warns) {
   return out.add(new St(d, raw));
 }
 async function buildNup(srcs, opt, onProgress) {
-  const all = [];
-  srcs.forEach((s, fi) => s.pages.forEach((p, pi) => all.push({ src: s, pg: p, file: fi, no: pi + 1 })));
+  let all = [];
+  if (opt.entries) all = opt.entries; // page order set by the user (may hold blank pages)
+  else srcs.forEach((s, fi) => s.pages.forEach((p, pi) => all.push({ src: s, pg: p, file: fi, no: pi + 1 })));
   const sheets = planSheets(all.map((a, idx) => ({ d: a.pg.dims, idx, file: a.file })), opt);
   const out = new Out(), pagesRef = out.alloc(), copiers = new Map(), forms = [], warns = new Set();
   for (let i = 0; i < all.length; i++) {
@@ -1765,7 +1834,8 @@ async function buildNup(srcs, opt, onProgress) {
     }
     const texts = [];
     if (opt.num && opt.num !== 'none') for (const it of items) {
-      const str = String(opt.num === 'file' ? all[it.idx].no : it.idx + 1);
+      if (all[it.idx].blank) continue; // blank pages get no number
+      const str = String(opt.num === 'file' ? all[it.idx].no : all[it.idx].lab || it.idx + 1);
       texts.push([slideLabelPos(sh, it, str), str, sh.fs]);
     }
     if (texts.length) {
@@ -4694,7 +4764,7 @@ async function buildDoc(list, onProgress) {
     geo[i] = { box: list[i].crop || pg.box, rot };
     if (i % 8 === 7) await tick();
   }
-  if (list.pageNumbers) { geo.forEach((g, i) => { if (g) g.fixed = list[i].pnFixed; }); addPageNumbers(out, newRefs, geo, list.pageNumbers); }
+  if (list.pageNumbers) { geo.forEach((g, i) => { if (g) { g.fixed = list[i].pnFixed; g.noPN = !!list[i].blank; } }); addPageNumbers(out, newRefs, geo, list.pageNumbers); }
   out.set(pagesRef, new Map([['Type', name('Pages')], ['Kids', newRefs], ['Count', newRefs.length]]));
   const cat = new Map([['Type', name('Catalog')], ['Pages', pagesRef]]), infoD = new Map();
   if (list.keepCatalog) { // whole document kept (compression): bookmarks, links by name, forms, labels … stay
@@ -4741,7 +4811,7 @@ async function buildCut(list, opt, onProgress) {
         ['Type', name('Page')], ['Parent', pagesRef], ['MediaBox', [0, 0, p.w, p.h]],
         ['Resources', new Map([['XObject', new Map([['P0', form]])]])], ['Contents', cRef],
       ])));
-      geo.push({ box: [0, 0, p.w, p.h], rot: 0, fixed: list[i].pnFixed });
+      geo.push({ box: [0, 0, p.w, p.h], rot: 0, fixed: list[i].pnFixed, noPN: !!list[i].blank });
     }
     if (i % 8 === 7) await tick();
   }
@@ -5685,7 +5755,7 @@ function addPageNumbers(out, refs, geo, opt, placeFn = pageNumberPlace) {
   const open = out.add(new St(new Map(), enc('q\n')));
   const own = v => v instanceof R ? new Map(out.objs[v.n] instanceof Map ? out.objs[v.n] : []) : v instanceof Map ? new Map(v) : new Map();
   refs.forEach((ref, i) => {
-    const g = geo[i], str = pageNumberText(i, refs.length, opt, g && g.fixed);
+    const g = geo[i], str = g && g.noPN ? null : pageNumberText(i, refs.length, opt, g && g.fixed);
     const d = out.objs[ref.n];
     if (!str || !(d instanceof Map) || !g) return;
     const B = placeMatrix(g.box, g.rot, 1, 0, 0); // page space → display space
@@ -5819,7 +5889,7 @@ if (typeof document !== 'undefined') (() => {
   const srcs = [];
   let sheetIdx = 0, outUrl = null, busy = false;
   const store = (() => { try { return JSON.parse(localStorage.getItem('pdfnup') || '{}'); } catch { return {}; } })();
-  const optIds = ['paper', 'orient', 'margin', 'order', 'num', 'divider', 'fileBreak', 'rotate', 'annots'];
+  const optIds = ['paper', 'orient', 'margin', 'order', 'num', 'divider', 'sizeMode', 'packScale', 'fileBreak', 'rotate', 'annots'];
   if (store.sheetNum && store.mPN === undefined) { store.mPN = 'bc'; store.mPNFmt = 'nN'; } // old 「用紙に番号」 setting
   // settings saved by older versions (separate 枠線 option, 点線)
   if (store.divider === 'dot') store.divider = 'dash';
@@ -5935,17 +6005,22 @@ if (typeof document !== 'undefined') (() => {
       || (e.classList.contains('pnorig') && mode !== 'split')
       || (e.classList.contains('pnnup') && mode !== 'nup'));
   }
+  // pages for 割り付け in the user's order; file = which file (a blank page goes with the page before it), lab = number shown under it
+  function nupEntries() {
+    const files = ready(), out = []; let lab = 0, file = 0;
+    for (const x of allPages()) { if (!x.blank) { file = files.indexOf(x.src); lab++; } out.push({ ...x, d: x.pg.dims, idx: out.length, file, lab: x.blank ? null : lab }); }
+    return out;
+  }
   let drawPending = false;
   function scheduleDraw() { if (drawPending) return; drawPending = true; requestAnimationFrame(() => { drawPending = false; if (mode === 'nup') draw(); }); }
   function draw() {
     const o = opts();
-    const list = ready();
-    const entries = [];
-    list.forEach((s, fi) => s.pages.forEach((p, pi) => entries.push({ d: p.dims, idx: entries.length, file: fi, no: pi + 1, src: s, pg: p })));
+    const entries = nupEntries();
     const sheets = planSheets(entries, o);
     const empty = !sheets.length;
     const sh = empty ? sheetGeom(+o.n, resolveOrient(o, o.n), o, Math.SQRT2) : sheets[sheetIdx = Math.min(sheetIdx, sheets.length - 1)];
-    $('sum').textContent = empty ? 'PDF を追加するとプレビューが表示されます' : `${entries.length} ページ → ${o.paper} ${sheets.length} 枚`;
+    $('packScaleWrap').hidden = o.sizeMode !== 'pack';
+    $('sum').textContent = empty ? 'PDF を追加するとプレビューが表示されます' : `${entries.length} ページ → ${o.paper} ${sheets.length} 枚` + (o.sizeMode === 'pack' ? '（詰めて並べる：上の面数は使いません）' : '');
     $('pg').textContent = empty ? '–' : `${sheetIdx + 1} / ${sheets.length}`;
     $('prev').disabled = empty || sheetIdx <= 0; $('next').disabled = empty || sheetIdx >= sheets.length - 1;
     $('make').disabled = empty || busy;
@@ -5990,7 +6065,7 @@ if (typeof document !== 'undefined') (() => {
     c.fillStyle = '#4d4d4d'; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
     if (o.num !== 'none') {
       c.font = `${sh.fs}px Helvetica, Arial, sans-serif`;
-      for (const it of sh.items) { const str = String(o.num === 'file' ? entries[it.idx].no : it.idx + 1); const p = slideLabelPos(sh, it, str); c.fillText(str, p.x, p.y); }
+      for (const it of sh.items) { const e = entries[it.idx]; if (!e || e.blank) continue; const str = String(o.num === 'file' ? e.no : e.lab); const p = slideLabelPos(sh, it, str); c.fillText(str, p.x, p.y); }
     }
     if (o.pn.pos !== 'none') {
       const i = empty ? 0 : sheetIdx, str = pageNumberText(i, Math.max(1, sheets.length), o.pn);
@@ -6013,7 +6088,7 @@ if (typeof document !== 'undefined') (() => {
     invalidate(); busy = true; draw();
     const o = opts(), t0 = performance.now();
     try {
-      const r = await buildNup(list, o, (i, n) => status(`作成中… ${i} / ${n} ページ`));
+      const r = await buildNup(list, { ...o, entries: nupEntries() }, (i, n) => status(`作成中… ${i} / ${n} ページ`));
       outUrl = URL.createObjectURL(r.blob);
       const base = list[0].name.replace(/\.pdf$/i, '');
       const mb = r.blob.size / 1048576;
@@ -6036,12 +6111,135 @@ if (typeof document !== 'undefined') (() => {
     mode = m;
     for (const b of tabs.children) b.classList.toggle('on', b.dataset.m === m);
     for (const k of ['nup', 'merge', 'split', 'trim', 'img', 'erase', 'hide', 'comp']) $('m-' + k).hidden = k !== m;
-    placePNPanel();
+    placePNPanel(); placeOrdPanel(); renderOrdPanel();
     try { store.mode = m; const o = JSON.parse(localStorage.getItem('pdfnup') || '{}'); o.mode = m; localStorage.setItem('pdfnup', JSON.stringify(o)); } catch {}
     draw();
   }
   tabs.addEventListener('click', e => { if (e.target.dataset.m) setMode(e.target.dataset.m); });
-  const allPages = () => { const a = []; ready().forEach(s => s.pages.forEach((pg, i) => a.push({ src: s, pg, no: i + 1 }))); return a; };
+  /* ---------- page order and blank pages (shared by all tabs) ---------- */
+  let pageOrder = null, blankSeq = 0; // null: files in order, page by page; else tokens { pg, src } / { blank, pg, src, id }
+  const blankBase = new Map(); // "w×h" → { src, pg } of a one-page empty PDF made here
+  async function blankPage(w, h) {
+    const key = w.toFixed(2) + 'x' + h.toFixed(2);
+    if (!blankBase.has(key)) {
+      const body = [`<< /Type /Catalog /Pages 2 0 R >>`, `<< /Type /Pages /Kids [3 0 R] /Count 1 >>`, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fmtNum(w)} ${fmtNum(h)}] /Resources << >> /Contents 4 0 R >>`, `<< /Length 0 >>\nstream\n\nendstream`];
+      let s = '%PDF-1.4\n'; const offs = [];
+      body.forEach((b, i) => { offs.push(s.length); s += `${i + 1} 0 obj\n${b}\nendobj\n`; });
+      const x = s.length; s += `xref\n0 5\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+      const doc = await PdfDoc.open(enc(s)), pages = await doc.pages();
+      blankBase.set(key, { src: { name: '空白ページ', doc, pages, blank: true }, pg: pages[0] });
+    }
+    const b = blankBase.get(key);
+    return { blank: true, src: b.src, pg: { ...b.pg }, id: ++blankSeq }; // own page object: settings per page stay apart
+  }
+  const naturalPages = () => { const a = []; ready().forEach(s => s.pages.forEach((pg, i) => a.push({ src: s, pg, no: i + 1 }))); return a; };
+  const allPages = () => {
+    const nat = naturalPages();
+    if (!pageOrder) return nat;
+    const by = new Map(nat.map(x => [x.pg, x])), used = new Set(), out = [];
+    for (const t of pageOrder) {
+      if (t.blank) { out.push({ src: t.src, pg: t.pg, no: null, blank: true, id: t.id }); continue; }
+      const x = by.get(t.pg); if (x && !used.has(t.pg)) { used.add(t.pg); out.push(x); }
+    }
+    for (const x of nat) if (!used.has(x.pg)) out.push(x); // pages of newly added files: at the end
+    pageOrder = out.map(x => x.blank ? { blank: true, src: x.src, pg: x.pg, id: x.id } : { src: x.src, pg: x.pg });
+    if (!out.some(x => x.blank) && out.every((x, i) => x.pg === nat[i].pg)) pageOrder = null; // back in the original order
+    return out;
+  };
+  const orderChanged = () => pageOrder !== null;
+  function orderUpdate() { clearExtra(); if (typeof invalidate === 'function') invalidate(); draw(); renderOrdPanel(); }
+  function orderMove(from, to) { // to: index in the list after removing `from`
+    const a = allPages(); if (from < 0 || from >= a.length) return;
+    to = Math.max(0, Math.min(a.length - 1, to)); if (to === from) return;
+    const [x] = a.splice(from, 1); a.splice(to, 0, x);
+    pageOrder = a.map(x => x.blank ? { blank: true, src: x.src, pg: x.pg, id: x.id } : { src: x.src, pg: x.pg });
+    orderUpdate();
+  }
+  async function orderAddBlank(after) { // a blank page of the same size as its neighbour, after index `after` (-1: first)
+    const a = allPages(); if (!a.length) return;
+    const ref = a[Math.max(0, after)], d = ref.pg.dims;
+    const t = await blankPage(d.w, d.h);
+    a.splice(after + 1, 0, { src: t.src, pg: t.pg, no: null, blank: true, id: t.id });
+    pageOrder = a.map(x => x.blank ? { blank: true, src: x.src, pg: x.pg, id: x.id } : { src: x.src, pg: x.pg });
+    orderUpdate();
+  }
+  function orderRemoveBlank(i) { const a = allPages(); if (!a[i] || !a[i].blank) return; a.splice(i, 1); pageOrder = a.map(x => x.blank ? { blank: true, src: x.src, pg: x.pg, id: x.id } : { src: x.src, pg: x.pg }); orderUpdate(); }
+  function orderReset() { pageOrder = null; orderUpdate(); }
+  // drag to reorder: grab the ⠿ handle (mouse, pen or finger) and drop on another page
+  function dragReorder(grid) {
+    let dr = null;
+    grid.addEventListener('pointerdown', e => {
+      const h = e.target.closest('[data-a=drag]'); if (!h || busy) return;
+      const cell = h.closest('.pcell'); e.preventDefault(); h.setPointerCapture(e.pointerId);
+      dr = { from: +cell.dataset.i, cell, to: null, ghost: null, x0: e.clientX, y0: e.clientY };
+      cell.classList.add('dragging');
+    });
+    grid.addEventListener('pointermove', e => {
+      if (!dr) return; e.preventDefault();
+      const r = grid.getBoundingClientRect(); // scroll the list near its edges
+      if (e.clientY < r.top + 30) grid.scrollTop -= 12; else if (e.clientY > r.bottom - 30) grid.scrollTop += 12;
+      grid.querySelectorAll('.dropL,.dropR').forEach(c => c.classList.remove('dropL', 'dropR'));
+      const el = document.elementFromPoint(e.clientX, e.clientY), c = el && el.closest && el.closest('.pcell');
+      if (!c || !grid.contains(c) || c === dr.cell) { dr.to = null; return; }
+      const cr = c.getBoundingClientRect(), right = e.clientX > cr.left + cr.width / 2, i = +c.dataset.i;
+      c.classList.add(right ? 'dropR' : 'dropL');
+      let to = right ? i + 1 : i; if (to > dr.from) to--; dr.to = to;
+    });
+    const end = () => {
+      if (!dr) return; const d = dr; dr = null;
+      d.cell.classList.remove('dragging'); grid.querySelectorAll('.dropL,.dropR').forEach(c => c.classList.remove('dropL', 'dropR'));
+      if (d.to != null && d.to !== d.from) orderMove(d.from, d.to);
+    };
+    grid.addEventListener('pointerup', end); grid.addEventListener('pointercancel', end);
+  }
+  const ORD_TOOLS = '<button type="button" class="ic" data-a="drag" title="ドラッグして並び替え">⠿</button><button type="button" class="ic" data-a="back" title="1 つ前へ">◀</button><button type="button" class="ic" data-a="fwd" title="1 つ後ろへ">▶</button><button type="button" class="ic" data-a="blank" title="このあとに空白ページを入れる">＋</button>';
+  function orderClick(e, after) { // shared handling of the order buttons in a grid
+    const b = e.target.closest('button[data-a]'); if (!b) return false;
+    const a = b.dataset.a, i = +b.closest('.pcell').dataset.i;
+    if (a === 'back') { orderMove(i, i - 1); return true; }
+    if (a === 'fwd') { orderMove(i, i + 1); return true; }
+    if (a === 'blank') { orderAddBlank(i).then(after); return true; }
+    if (a === 'del') { orderRemoveBlank(i); return true; }
+    return a === 'drag';
+  }
+  // panel shown in 割り付け and 分割 (結合 has the same buttons on its own list)
+  let ordKey = '', ordObs = null;
+  function placeOrdPanel() {
+    const slot = document.querySelector(`.ordSlot[data-mode="${mode}"]`);
+    $('ordPanel').hidden = !slot; if (slot && $('ordPanel').parentElement !== slot) slot.append($('ordPanel'));
+  }
+  function renderOrdPanel() {
+    const pages = allPages(), grid = $('ordGrid'), nb = pages.filter(x => x.blank).length;
+    const moved = orderChanged() && pages.filter(x => !x.blank).some((x, i, a) => i && (ready().indexOf(x.src) < ready().indexOf(a[i - 1].src) || (x.src === a[i - 1].src && x.no < a[i - 1].no)));
+    $('ordSum').textContent = 'ページの並び替え・空白ページ' + (moved || nb ? `（${[moved ? '並び替えあり' : '', nb ? `空白 ${nb} ページ` : ''].filter(Boolean).join('・')}）` : '');
+    $('ordReset').disabled = !orderChanged(); $('ordFirst').disabled = !pages.length;
+    if (!$('ordPanel').open || $('ordPanel').hidden) { ordKey = ''; return; }
+    const multi = new Set(pages.filter(x => !x.blank).map(x => x.src)).size > 1;
+    const key = pages.map(x => x.blank ? 'b' + x.id : x.src.name + ':' + x.no).join('|') + multi;
+    if (key === ordKey) return; ordKey = key;
+    grid.innerHTML = ''; if (ordObs) ordObs.disconnect();
+    ordObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { ordObs.unobserve(e.target); e.target._draw(); } }, { root: grid, rootMargin: '200px' }) : null;
+    pages.forEach((x, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'pcell ocell' + (x.blank ? ' blank' : ''); cell.dataset.i = i;
+      cell.innerHTML = '<canvas></canvas><div class="mtools">' + ORD_TOOLS + (x.blank ? '<button type="button" class="ic" data-a="del" title="この空白ページを消す">✕</button>' : '') + '</div><span class="pno"></span>';
+      cell.querySelector('.pno').textContent = `${i + 1}` + (x.blank ? '（空白）' : multi ? `（${x.src.name.replace(/\.pdf$/i, '')} p${x.no}）` : x.no !== i + 1 ? `（元 p${x.no}）` : '');
+      cell._draw = () => {
+        const cv = cell.querySelector('canvas'), d = x.pg.dims, k = Math.min(96 / d.w, 120 / d.h), dpr = window.devicePixelRatio || 1;
+        cv.style.width = Math.round(d.w * k) + 'px'; cv.style.height = Math.round(d.h * k) + 'px'; cv.width = Math.round(d.w * k * dpr); cv.height = Math.round(d.h * k * dpr);
+        const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+        if (x.blank) return;
+        const bmp = Thumbs.get(x.src.doc, x.pg, cv.width, () => cell._draw()); if (bmp) c.drawImage(bmp, 0, 0, cv.width, cv.height);
+      };
+      grid.append(cell);
+      if (ordObs) ordObs.observe(cell); else cell._draw();
+    });
+  }
+  $('ordPanel').addEventListener('toggle', renderOrdPanel);
+  $('ordGrid').addEventListener('click', e => orderClick(e));
+  dragReorder($('ordGrid'));
+  $('ordReset').onclick = orderReset;
+  $('ordFirst').onclick = () => orderAddBlank(-1);
   const baseName = () => (ready()[0]?.name || 'document').replace(/\.pdf$/i, '');
   const st2 = (id, t, cls = '') => { const s = $(id); s.textContent = t; s.className = cls; };
   // on phones the share sheet is offered too: some browsers cannot save a file from a page opened as a local file
@@ -6432,7 +6630,7 @@ if (typeof document !== 'undefined') (() => {
       const r = await buildCrops([qm ? await quadEntry(c.e, quadFor(c.e)) : { src: c.e.src, pg: c.e.pg, t: c.t }], trimOpts().redact, null, tFit());
       st2('trimStatus', qm ? `補正しました・${(r.blob.size / 1048576).toFixed(1)} MB・${((performance.now() - t0) / 1000).toFixed(1)} 秒` + (r.warns.length ? `（注意: ${r.warns.join('，')}）` : '') : trimResultText(r, t0), 'ok');
       const base = c.e.src.name.replace(/\.pdf$/i, '');
-      $('trimOut').append(linkBtn(r.blob, `${base}_p${c.e.no}_${qm ? '台形補正' : 'トリミング'}.pdf`, '保存'), linkBtn(r.blob, null, '開く', 'btn sub'));
+      $('trimOut').append(linkBtn(r.blob, `${base}_p${c.e.no || tIdx + 1}_${qm ? '台形補正' : 'トリミング'}.pdf`, '保存'), linkBtn(r.blob, null, '開く', 'btn sub'));
     } catch (e) { console.error(e); st2('trimStatus', 'エラー: ' + (e.message || e), 'err'); }
     finally { busy = false; drawTrim(); }
   };
@@ -6861,7 +7059,7 @@ if (typeof document !== 'undefined') (() => {
   let pickObs = null, pickGridKey = '';
   function renderPickGrid() {
     const pages = allPages(), grid = $('pickGrid');
-    const key = pages.map(x => x.src.name + ':' + x.no).join('|') + '|' + pages.length;
+    const key = pages.map(x => x.blank ? 'b' + x.id : x.src.name + ':' + x.no).join('|') + '|' + pages.length;
     // drop selections of pages no longer loaded
     const live = new Set(pages.map(x => x.pg)); for (const p of [...picked]) if (!live.has(p)) picked.delete(p);
     if (key !== pickGridKey) {
@@ -6869,7 +7067,7 @@ if (typeof document !== 'undefined') (() => {
       grid.innerHTML = '';
       if (pickObs) pickObs.disconnect();
       pickObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { pickObs.unobserve(e.target); e.target._draw(); } }, { rootMargin: '200px' }) : null;
-      const multi = new Set(pages.map(x => x.src)).size > 1;
+      const multi = new Set(pages.filter(x => !x.blank).map(x => x.src)).size > 1;
       pages.forEach((x, i) => {
         const cell = document.createElement('button');
         cell.type = 'button'; cell.className = 'pcell'; cell.dataset.i = i;
@@ -6883,7 +7081,7 @@ if (typeof document !== 'undefined') (() => {
           if (bmp) c.drawImage(bmp, 0, 0, cv.width, cv.height);
         };
         cell._draw = draw;
-        const lab = document.createElement('span'); lab.className = 'pno'; lab.textContent = multi ? `${i + 1}（${x.src.name.replace(/\.pdf$/i, '')} p${x.no}）` : String(i + 1);
+        const lab = document.createElement('span'); lab.className = 'pno'; lab.textContent = x.blank ? `${i + 1}（空白）` : multi ? `${i + 1}（${x.src.name.replace(/\.pdf$/i, '')} p${x.no}）` : String(i + 1);
         const mark = document.createElement('span'); mark.className = 'pchk'; mark.textContent = '✓';
         cell.append(cv, mark, lab);
         grid.append(cell);
@@ -7139,7 +7337,7 @@ if (typeof document !== 'undefined') (() => {
   const mPNOpt = pnOpt;
   let mOutIdx = new Map(), mOutCount = 0; // page → position in the output (for numbering in the preview)
   function drawPN(c, x, dw, dh, K) { // draws the page number on a preview (K: px per pt; c's origin at the displayed page's top-left)
-    const o = mPNOpt(), i = mOutIdx.get(x.pg); if (o.pos === 'none' || i == null) return;
+    const o = mPNOpt(), i = mOutIdx.get(x.pg); if (o.pos === 'none' || i == null || x.blank) return;
     const str = pageNumberText(i, mOutCount, o); if (!str) return;
     const p = pageNumberPlace(i, dw, dh, str, o);
     // anchor like the PDF (left / centre / right edge of the number), text a little larger so it stays legible
@@ -7198,17 +7396,17 @@ if (typeof document !== 'undefined') (() => {
     const live = new Set(pages.map(x => x.pg));
     for (const p of [...mOff]) if (!live.has(p)) mOff.delete(p);
     for (const p of [...mRot.keys()]) if (!live.has(p)) mRot.delete(p);
-    const key = pages.map(x => x.src.name + ':' + x.no).join('|');
+    const key = pages.map(x => x.blank ? 'b' + x.id : x.src.name + ':' + x.no).join('|');
     if (key !== mGridKey) {
       mGridKey = key; grid.innerHTML = '';
       if (mObs) mObs.disconnect();
       mObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { mObs.unobserve(e.target); e.target._draw(); } }, { rootMargin: '200px' }) : null;
-      const multi = new Set(pages.map(x => x.src)).size > 1;
+      const multi = new Set(pages.filter(x => !x.blank).map(x => x.src)).size > 1;
       pages.forEach((x, i) => {
         const cell = document.createElement('div');
-        cell.className = 'pcell mcell'; cell.dataset.i = i;
-        cell.innerHTML = '<canvas></canvas><div class="mtools"><button type="button" class="ic" data-a="l" title="左に 90° 回転">⟲</button><button type="button" class="ic" data-a="r" title="右に 90° 回転">⟳</button><button type="button" class="ic" data-a="x" title="このページを含めない／戻す">✕</button></div><span class="pno"></span>';
-        cell.querySelector('.pno').textContent = multi ? `${i + 1}（${x.src.name.replace(/\.pdf$/i, '')} p${x.no}）` : String(i + 1);
+        cell.className = 'pcell mcell' + (x.blank ? ' blank' : ''); cell.dataset.i = i;
+        cell.innerHTML = '<canvas></canvas><div class="otools">' + ORD_TOOLS + '</div><div class="mtools">' + (x.blank ? '<button type="button" class="ic" data-a="del" title="この空白ページを消す">✕</button>' : '<button type="button" class="ic" data-a="l" title="左に 90° 回転">⟲</button><button type="button" class="ic" data-a="r" title="右に 90° 回転">⟳</button><button type="button" class="ic" data-a="x" title="このページを含めない／戻す">✕</button>') + '</div><span class="pno"></span>';
+        cell.querySelector('.pno').textContent = `${i + 1}` + (x.blank ? '（空白）' : multi ? `（${x.src.name.replace(/\.pdf$/i, '')} p${x.no}）` : x.no !== i + 1 ? `（元 p${x.no}）` : '');
         cell._draw = () => drawMergeCell(cell, x);
         grid.append(cell);
         if (mObs) mObs.observe(cell); else cell._draw();
@@ -7225,8 +7423,13 @@ if (typeof document !== 'undefined') (() => {
     $('mergeBtn').textContent = files.length >= 2 ? '結合して作成' : '作成';
     $('mergeBtn').disabled = !n || busy;
     $('mRotL').disabled = $('mRotR').disabled = !pages.length; $('mReset').disabled = !mRot.size && !mOff.size;
+    $('mOrdFirst').disabled = !pages.length; $('mOrdReset').disabled = !orderChanged();
   }
+  dragReorder($('mergeGrid'));
+  $('mOrdFirst').onclick = () => orderAddBlank(-1);
+  $('mOrdReset').onclick = orderReset;
   $('mergeGrid').addEventListener('click', e => {
+    if (orderClick(e)) return;
     const b = e.target.closest('button[data-a]'); if (!b) return;
     const cell = b.closest('.mcell'), x = allPages()[+cell.dataset.i]; if (!x) return;
     const a = b.dataset.a;
@@ -7283,7 +7486,7 @@ if (typeof document !== 'undefined') (() => {
     finally { busy = false; drawOther(); }
   };
   const draw0 = draw;
-  draw = function () { draw0(); drawOther(); };
+  draw = function () { draw0(); drawOther(); renderOrdPanel(); };
   const inv0 = invalidate;
   invalidate = function () { inv0(); clearExtra(); };
   setMode(mode);
