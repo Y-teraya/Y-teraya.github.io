@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:">
+<title>Office 差分ビューア Excel・Word・PowerPoint（オフライン）</title>
+<style id="css">
+  :root { --r:10px; --tap:44px; --on:#fff; --done:#1f7a46; --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --err:#c0392b;
+    --del:#b3261e; --delbg:#fde3e0; --ins:#14693a; --insbg:#d9f2e2; --chg:#8a5a00; --chgbg:#fff1c9; --mv:#6a3fb5; --mvbg:#ece3fb; }
+  @media (prefers-color-scheme: dark) { :root { --on:#14141a; --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#3a3a42; --accent:#7f9cff; --err:#ff7b6b;
+    --del:#ff9d92; --delbg:#4b2523; --ins:#7fdca2; --insbg:#1d402c; --chg:#f0c766; --chgbg:#443716; --mv:#c3a6ff; --mvbg:#372a52; } }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
+  main { max-width:1280px; margin:0 auto; padding:32px 20px 90px; }
+  h1 { font-size:26px; margin:0 0 4px; letter-spacing:.02em; }
+  .ver { margin:-2px 0 6px; font-size:12px; color:var(--sub); }
+  .lead { color:var(--sub); margin:0 0 20px; }
+  .ic { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .slots { display:grid; grid-template-columns:1fr auto 1fr; gap:10px; align-items:center; }
+  .slot { display:flex; align-items:center; gap:12px; align-self:stretch; border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:14px 16px; cursor:pointer; min-width:0; min-height:88px; }
+  .slot > .ic { width:28px; height:28px; stroke-width:1.7; color:var(--sub); }
+  .slot > div { min-width:0; }
+  .slot:hover { border-color:var(--accent); }
+  .slot.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  .slot.set { border-style:solid; } .slot.set > .ic { color:var(--accent); }
+  .slot b { display:block; font-size:13px; color:var(--sub); }
+  .slot strong { display:block; overflow-wrap:anywhere; }
+  .slot span { font-size:12.5px; color:var(--sub); }
+  .row { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center; margin-top:12px; font-size:14px; }
+  .row label { display:inline-flex; gap:7px; align-items:center; min-height:var(--tap); cursor:pointer; }
+  .acts { gap:8px; margin-top:8px; }
+  input[type=checkbox] { width:20px; height:20px; margin:0; accent-color:var(--accent); }
+  select { font:inherit; font-size:16px; min-height:var(--tap); padding:4px 10px; border:1px solid var(--line); border-radius:var(--r); background:var(--card); color:var(--ink); max-width:100%; }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:var(--tap); min-width:var(--tap); padding:8px 18px; border-radius:var(--r); background:var(--accent); color:var(--on); border:1px solid var(--accent); font:inherit; font-weight:600; font-size:14px; cursor:pointer; }
+  .btn:hover { background:color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+  .btn.sub { background:var(--card); color:var(--accent); border-color:var(--line); padding:8px 14px; }
+  .btn.sub:hover { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  .btn.done { background:var(--done); border-color:var(--done); color:#fff; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .btn:not(:disabled):active { transform:scale(.96); }
+  .btn, .slot, select, .toc a { transition:background-color .16s, border-color .16s, color .16s, transform .16s; }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .empty { margin-top:18px; padding:30px 20px; text-align:center; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  .empty h2 { font-size:17px; margin:0 0 4px; } .empty p { margin:0 auto 16px; color:var(--sub); font-size:14px; max-width:38em; overflow-wrap:anywhere; }
+  .empty.err { border-color:var(--err); } .empty.err h2 { color:var(--err); }
+  .msg { font-size:13.5px; color:var(--sub); margin:10px 2px 0; }
+  .msg:empty { display:none; }
+  .hide { display:none !important; }
+  .nav { position:fixed; z-index:20; right:max(12px, env(safe-area-inset-right)); bottom:max(12px, env(safe-area-inset-bottom)); display:flex; gap:6px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:6px; box-shadow:0 4px 18px #0003; font-size:13px; }
+  .nav .btn { padding:0; } .nav span { min-width:5em; text-align:center; font-variant-numeric:tabular-nums; }
+  /* 結果 */
+  .sum { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 8px; }
+  .pill { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:3px 12px; font-size:13px; }
+  .files { font-size:13px; color:var(--sub); overflow-wrap:anywhere; margin-top:18px; }
+  .toc { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+  .toc a { display:inline-flex; align-items:center; gap:5px; min-height:var(--tap); min-width:var(--tap); justify-content:center; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:3px 14px; font-size:13.5px; text-decoration:none; }
+  .toc a:hover { border-color:var(--accent); }
+  .toc a.n { color:var(--sub); }
+  .toc a b { color:var(--accent); }
+  .sec { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin:12px 0; scroll-margin-top:10px; }
+  .sec > h2 { font-size:16px; margin:0 0 6px; overflow-wrap:anywhere; }
+  .sec > h2 small { font-weight:400; color:var(--sub); font-size:13px; margin-left:6px; }
+  .tag { display:inline-block; font-size:11.5px; font-weight:600; border-radius:5px; padding:0 6px; line-height:1.6; margin-right:5px; vertical-align:1px; white-space:nowrap; }
+  .t-ins { color:var(--ins); background:var(--insbg); } .t-del { color:var(--del); background:var(--delbg); }
+  .t-chg { color:var(--chg); background:var(--chgbg); } .t-mv { color:var(--mv); background:var(--mvbg); }
+  ins { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; color:var(--ins); background:var(--insbg); border-radius:2px; }
+  del { color:var(--del); background:var(--delbg); border-radius:2px; }
+  .f { border-bottom:2px dotted var(--chg); }
+  .fn { font-size:12px; color:var(--chg); margin-top:2px; }
+  .gap { color:var(--sub); font-size:12.5px; text-align:center; padding:3px; margin:4px 0; border-block:1px dashed var(--line); }
+  .notes { margin:4px 0 8px; padding-left:20px; font-size:13.5px; }
+  .cur { outline:2px solid var(--accent) !important; outline-offset:1px; }
+  /* 文章 */
+  .bl { padding:3px 8px; border-left:4px solid transparent; margin:2px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .bl.h { font-weight:700; font-size:1.08em; }
+  .bl.ins { border-color:var(--ins); } .bl.del { border-color:var(--del); } .bl.chg { border-color:var(--chg); } .bl.mv { border-color:var(--mv); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
+  .two > div { min-width:0; } .two > .void { background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px); opacity:.6; border-radius:4px; margin:2px 0; }
+  .tr { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+  .tr > div { border:1px solid var(--line); padding:2px 6px; margin:-1px 0 0 -1px; min-width:0; }
+  .tr > .ci { background:var(--insbg); } .tr > .cd { background:var(--delbg); }
+  .im { max-width:min(100%,260px); max-height:180px; vertical-align:middle; border:1px solid var(--line); border-radius:4px; background:#fff; }
+  ins .im { outline:3px solid var(--ins); } del .im { outline:3px solid var(--del); opacity:.7; }
+  /* 表 */
+  .tw { overflow:auto; max-height:75vh; border:1px solid var(--line); border-radius:10px; }
+  table { border-collapse:separate; border-spacing:0; font-size:13.5px; }
+  th, td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:3px 8px; vertical-align:top; max-width:22em; white-space:pre-wrap; overflow-wrap:anywhere; text-align:left; }
+  thead th { position:sticky; top:0; z-index:2; background:var(--bg); font-weight:600; color:var(--sub); text-align:center; white-space:nowrap; }
+  td.rn { color:var(--sub); font-size:12px; text-align:right; background:var(--bg); user-select:none; white-space:nowrap; }
+  .grid td:not(.rn) { min-width:3.5em; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.ci, th.ci, td.rn.ci { background:var(--insbg); color:var(--ins); } td.cd, th.cd, td.rn.cd { background:var(--delbg); color:var(--del); }
+  td.cd:not(.rn) { text-decoration:line-through; }
+  td.cc { background:var(--chgbg); } td.cc del, td.cc ins { background:none; }
+  td.cf { box-shadow:inset 0 -3px 0 var(--chg); }
+  td .fx { display:block; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; color:var(--sub); }
+  td.gp { text-align:center; color:var(--sub); font-size:12px; background:var(--bg); }
+  /* スライド */
+  .slides { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:6px 0 10px; }
+  .slides figure { margin:0; min-width:0; } .slides figcaption { font-size:12px; color:var(--sub); }
+  .sl { position:relative; container-type:inline-size; width:100%; overflow:hidden; border:1px solid var(--line); background:#fff; color:#222; border-radius:4px; }
+  .sl .sh { position:absolute; overflow:visible; display:flex; flex-direction:column; line-height:1.2; }
+  .sl .sh > * { flex:none; }
+  .sl .sh img { width:100%; height:100%; object-fit:fill; position:absolute; inset:0; }
+  .sl .sh p { margin:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .sl .ph { position:absolute; inset:0; display:grid; place-items:center; background:#8883; color:#555; font-size:2cqw; text-align:center; }
+  .sl svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+  .sl table { width:100%; height:100%; font-size:1.7cqw; border-collapse:collapse; table-layout:fixed; } .sl td { border:1px solid #bbb; padding:.3cqw .6cqw; }
+  .sl .mk { outline:max(2px,.35cqw) solid; outline-offset:1px; } .mk.ins { outline-color:#1f9a55; } .mk.del { outline-color:#d5392c; } .mk.chg { outline-color:#e09a00; } .mk.mv { outline-color:#8250df; }
+  .ch { border-top:1px solid var(--line); padding:7px 0; } .ch > .hd { font-size:13px; color:var(--sub); margin-bottom:2px; }
+  details.help summary { min-height:var(--tap); display:flex; align-items:center; gap:6px; cursor:pointer; width:max-content; } details.help summary::-webkit-details-marker { display:none; } details.help summary .ic { transition:transform .16s; } details.help[open] summary .ic { transform:rotate(90deg); }
+  details.help { margin-top:20px; color:var(--sub); font-size:13px; } details.help li { margin:3px 0; }
+  @media (max-width:640px) { main { padding:20px 12px 90px; } .slots { grid-template-columns:1fr; } #swap { justify-self:center; } #swap .ic { transform:rotate(90deg); } .slot { min-height:72px; padding:10px 14px; } .acts .btn { flex:1; } .slides { grid-template-columns:1fr; } .sec { padding:10px; } h1 { font-size:22px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; } .btn:active { transform:none !important; } }
+  @media print { body { background:#fff; } .noprint, .nav { display:none !important; } .tw { max-height:none; overflow:visible; } .sec { break-inside:auto; } * { print-color-adjust:exact; -webkit-print-color-adjust:exact; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="noprint">
+  <h1>Office 差分ビューア</h1>
+  <p class="ver">Excel / Word / PowerPoint の変更箇所を表示　v1.1</p>
+  <p class="lead">同じ種類のファイルを2つ選ぶと、違いを色分けして表示します。処理はすべてこのページ内で行い、外部へは送信しません。</p>
+  <div class="slots">
+    <div class="slot" id="sa" tabindex="0" role="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg><div><b>変更前（旧）</b><strong>ファイルを選ぶ</strong><span>.xlsx .docx .pptx</span></div></div>
+    <button class="btn sub" id="swap" type="button" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4 4-4-4 4-4"/></svg><span>入れ替え</span></button>
+    <div class="slot" id="sb" tabindex="0" role="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg><div><b>変更後（新）</b><strong>ファイルを選ぶ</strong><span>.xlsx .docx .pptx</span></div></div>
+  </div>
+  <input type="file" id="file" multiple hidden accept=".xlsx,.xlsm,.xltx,.docx,.docm,.dotx,.pptx,.pptm,.ppsx,.potx">
+  <div class="row opts hide">
+    <label>表示 <select id="view"></select></label>
+    <label><input type="checkbox" id="only" checked> 変更箇所のみ</label>
+    <label><input type="checkbox" id="fmt" checked> 書式も比較</label>
+    <label><input type="checkbox" id="ws"> 空白の違いを無視</label>
+    <label><input type="checkbox" id="nk"> 全角半角・大小文字を無視</label>
+    <label class="hide" id="revl">変更履歴 <select id="rev"><option value="new">すべて承認した状態</option><option value="old">すべて元に戻した状態</option></select></label>
+  </div>
+  <div class="row acts hide">
+    <button class="btn" id="save" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>結果をHTMLで保存</span></button>
+    <button class="btn sub" id="print" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z"/></svg><span>印刷・PDFにする</span></button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+  <div class="empty" id="empty" aria-live="polite"><h2></h2><p></p><button class="btn" id="open" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg><span></span></button></div>
+  </div>
+  <div id="result"></div>
+  <details class="help noprint">
+    <summary><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>比較できる内容と制限</summary>
+    <ul>
+      <li><b>Excel</b>：値・数式・主な書式・行や列の追加と削除・シートの追加/削除/名前変更・セル結合・コメント。行や列の挿入で参照先がずれただけの数式は、変更として扱いません。空白だけの行・列の増減は表示しません。</li>
+      <li><b>Word</b>：本文・表・画像・ヘッダー/フッター・脚注・コメント・文字書式・段落スタイル。段落番号、余白、行間などのレイアウトは比較しません。</li>
+      <li><b>PowerPoint</b>：文字・表・画像・グラフの値・SmartArt の文字・位置とサイズ・ノート・スライドの追加/削除/移動。スライドの図は位置を確かめるための簡易表示で、実際の見た目とは異なります。アニメーションや画面切り替えは比較しません。</li>
+      <li>旧形式（.xls .doc .ppt）とパスワード付きのファイルは開けません。Office で新しい形式・パスワードなしで保存し直してください。</li>
+    </ul>
+  </details>
+</main>
+<div class="nav hide" id="nav" role="group" aria-label="変更箇所の移動"><button class="btn sub" id="prev" type="button" aria-label="前の変更へ" title="前の変更へ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button><span id="pos" role="status"></span><button class="btn sub" id="next" type="button" aria-label="次の変更へ" title="次の変更へ"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const opt = { view: '', only: true, fmt: true, ws: false, nk: false, rev: 'new' };
+const norm = s => { if (opt.nk) s = s.normalize('NFKC').toLowerCase(); if (opt.ws) s = s.replace(/\s+/g, ''); return s; };
+
+/* ================= ZIP ================= */
+function inflateRaw(src, hint) { // DecompressionStream が無いブラウザ用
+  const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258], LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577], DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  const CO=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  const tree = l => { const c = new Uint16Array(16), s = new Uint16Array(l.length), o = new Uint16Array(17); for (const x of l) c[x]++; c[0] = 0; for (let i = 1; i < 16; i++) o[i + 1] = o[i] + c[i]; l.forEach((x, i) => { if (x) s[o[x]++] = i; }); return { c, s }; };
+  let out = new Uint8Array(Math.max(1024, hint || src.length * 4)), op = 0, ip = 0, bb = 0, bc = 0, fin;
+  const bit = () => { if (!bc) { if (ip >= src.length) throw new Error('ZIP データが途中で切れています'); bb = src[ip++]; bc = 8; } const b = bb & 1; bb >>= 1; bc--; return b; };
+  const bits = n => { let v = 0; for (let i = 0; i < n; i++) v |= bit() << i; return v; };
+  const grow = n => { if (op + n > out.length) { const o = new Uint8Array(Math.max(out.length * 2, op + n)); o.set(out); out = o; } };
+  const sym = t => { let sum = 0, cur = 0, len = 0; do { cur = 2 * cur + bit(); len++; sum += t.c[len]; cur -= t.c[len]; } while (cur >= 0 && len < 15); return t.s[sum + cur]; };
+  do {
+    fin = bit(); const type = bits(2); let lt, dt;
+    if (type === 0) { bc = 0; const n = src[ip] | src[ip + 1] << 8; ip += 4; grow(n); out.set(src.subarray(ip, ip + n), op); op += n; ip += n; continue; }
+    if (type === 1) { lt = tree(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8)); dt = tree(Array(30).fill(5)); }
+    else if (type === 2) {
+      const hl = bits(5) + 257, hd = bits(5) + 1, hc = bits(4) + 4, cl = Array(19).fill(0); for (let i = 0; i < hc; i++) cl[CO[i]] = bits(3);
+      const ct = tree(cl), ls = [];
+      while (ls.length < hl + hd) { const s = sym(ct); if (s < 16) ls.push(s); else { const v = s === 16 ? ls[ls.length - 1] : 0; let r = s === 16 ? bits(2) + 3 : s === 17 ? bits(3) + 3 : bits(7) + 11; while (r--) ls.push(v); } }
+      lt = tree(ls.slice(0, hl)); dt = tree(ls.slice(hl, hl + hd));
+    } else throw new Error('ZIP データが壊れています');
+    for (;;) { const s = sym(lt); if (s < 256) { grow(1); out[op++] = s; } else if (s === 256) break; else { const n = LB[s - 257] + bits(LE[s - 257]), d = sym(dt), ds = DB[d] + bits(DE[d]); grow(n); for (let k = 0; k < n; k++, op++) out[op] = out[op - ds]; } }
+  } while (!fin);
+  return out.subarray(0, op);
+}
+async function inflate(data, size) {
+  if (typeof DecompressionStream !== 'undefined') { try { return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); } catch (e) { /* 下へ */ } }
+  return inflateRaw(data, size);
+}
+class Pkg {
+  constructor(u8) {
+    if (u8[0] === 0xD0 && u8[1] === 0xCF) throw new Error('旧形式（.xls .doc .ppt）またはパスワード付きのファイルです。新しい形式・パスワードなしで保存し直してください');
+    const dv = this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); this.u8 = u8; this.e = new Map(); this.x = new Map();
+    let p = u8.length - 22; const lim = Math.max(0, u8.length - 65557);
+    while (p >= lim && dv.getUint32(p, true) !== 0x06054b50) p--;
+    if (p < lim || p < 0) throw new Error('Office ファイルとして読み取れません（壊れているか、別の形式です）');
+    const n = dv.getUint16(p + 10, true), td = new TextDecoder(); p = dv.getUint32(p + 16, true);
+    for (let i = 0; i < n && dv.getUint32(p, true) === 0x02014b50; i++) {
+      const nl = dv.getUint16(p + 28, true), name = td.decode(u8.subarray(p + 46, p + 46 + nl));
+      this.e.set(name.replace(/^\//, '').toLowerCase(), { m: dv.getUint16(p + 10, true), cs: dv.getUint32(p + 20, true), us: dv.getUint32(p + 24, true), o: dv.getUint32(p + 42, true) });
+      p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+    }
+  }
+  has(n) { return this.e.has(n.toLowerCase()); }
+  names(re) { return [...this.e.keys()].filter(k => re.test(k)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })); }
+  async bytes(n) {
+    const e = this.e.get(n.toLowerCase()); if (!e) return null;
+    const s = e.o + 30 + this.dv.getUint16(e.o + 26, true) + this.dv.getUint16(e.o + 28, true), d = this.u8.subarray(s, s + e.cs);
+    if (e.m === 0) return d; if (e.m === 8) return inflate(d, e.us); throw new Error('未対応の圧縮形式です');
+  }
+  async xml(n) {
+    n = n.toLowerCase(); if (this.x.has(n)) return this.x.get(n);
+    const b = await this.bytes(n); let r = null;
+    if (b) {
+      const enc = b[0] === 0xFF && b[1] === 0xFE ? 'utf-16le' : b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : 'utf-8';
+      const d = new DOMParser().parseFromString(new TextDecoder(enc).decode(b), 'application/xml');
+      if (d.getElementsByTagName('parsererror').length) throw new Error('ファイル内のデータが壊れています（' + n + '）');
+      r = d.documentElement;
+    }
+    this.x.set(n, r); return r;
+  }
+  async rels(n) {
+    const i = n.lastIndexOf('/') + 1, x = await this.xml(n.slice(0, i) + '_rels/' + n.slice(i) + '.rels'), m = new Map(); if (!x) return m;
+    for (const r of x.children) {
+      const t = r.getAttribute('Target') || '', ext = r.getAttribute('TargetMode') === 'External'; let path = t;
+      if (!ext) { const ps = t.startsWith('/') ? [] : n.slice(0, i).split('/').filter(Boolean); for (const s of t.split('/')) { if (s === '..') ps.pop(); else if (s && s !== '.') ps.push(s); } path = ps.join('/').toLowerCase(); }
+      m.set(r.getAttribute('Id'), { type: (r.getAttribute('Type') || '').split('/').pop(), path, ext });
+    }
+    return m;
+  }
+}
+/* XML 補助：名前空間の接頭辞に依存しない */
+const kids = (e, n) => { const r = []; if (e) for (let c = e.firstElementChild; c; c = c.nextElementSibling) if (!n || c.localName === n) r.push(c); return r; };
+const kid = (e, ...ns) => { for (const n of ns) { let c = e && e.firstElementChild; while (c && c.localName !== n) c = c.nextElementSibling; e = c; if (!e) return null; } return e; };
+const all = (e, n) => e ? [...e.getElementsByTagNameNS('*', n)] : [];
+const at = (e, n) => { if (!e) return null; for (const a of e.attributes) if (a.localName === n) return a.value; return null; };
+const rid = (e, n = 'id') => { if (!e) return null; for (const a of e.attributes) if (a.localName === n && a.namespaceURI && /relationships/.test(a.namespaceURI)) return a.value; return null; };
+const onOff = e => !!e && !['0', 'false', 'none', 'off'].includes(at(e, 'val'));
+
+/* ================= 画像 ================= */
+const media = new Map(); // ハッシュ → {url,blob,name}
+async function addMedia(pkg, path) {
+  const b = await pkg.bytes(path); if (!b) return null;
+  let h = 0x811c9dc5, g = 5381; for (let i = 0; i < b.length; i++) { h = Math.imul(h ^ b[i], 16777619); g = (Math.imul(g, 33) + b[i]) | 0; }
+  const k = (h >>> 0).toString(36) + (g >>> 0).toString(36) + b.length.toString(36);
+  if (!media.has(k)) {
+    const ext = path.split('.').pop(), t = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', bmp:'image/bmp', webp:'image/webp', svg:'image/svg+xml' }[ext];
+    const blob = t && new Blob([b], { type: t }); media.set(k, { name: path.split('/').pop(), blob, url: blob ? URL.createObjectURL(blob) : null });
+  }
+  return k;
+}
+const IMG = k => '\uE000' + k + '\uE001';
+const imgHtml = k => { const m = media.get(k); return m && m.url ? `<img class="im" src="${m.url}" alt="画像 ${esc(m.name)}">` : `〔画像 ${esc(m ? m.name : '')}〕`; };
+const txt = s => s.split(/(\uE000[^\uE001]*\uE001)/).map(x => x[0] === '\uE000' ? imgHtml(x.slice(1, -1)) : esc(x)).join('');
+const plain = s => s.replace(/\uE000[^\uE001]*\uE001/g, '〔画像〕');
+
+/* ================= 差分エンジン ================= */
+function seqMatch(a, b) { // 一致する添字の組（昇順）
+  const out = [], ids = new Map(), id = k => { let v = ids.get(k); if (v === undefined) ids.set(k, v = ids.size); return v; };
+  a = a.map(id); b = b.map(id);
+  const st = [[0, a.length, 0, b.length]];
+  while (st.length) {
+    let [a0, a1, b0, b1] = st.pop();
+    while (a0 < a1 && b0 < b1 && a[a0] === b[b0]) out.push([a0++, b0++]);
+    while (a0 < a1 && b0 < b1 && a[a1 - 1] === b[b1 - 1]) out.push([--a1, --b1]);
+    const n = a1 - a0, m = b1 - b0; if (!n || !m) continue;
+    if (n * m <= 3e6 && Math.min(n, m) < 65535) {
+      const w = m + 1, L = new Uint16Array((n + 1) * w);
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i * w + j] = a[a0 + i] === b[b0 + j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+      for (let i = 0, j = 0; i < n && j < m;) { if (a[a0 + i] === b[b0 + j]) out.push([a0 + i++, b0 + j++]); else if (L[(i + 1) * w + j] >= L[i * w + j + 1]) i++; else j++; }
+      continue;
+    }
+    // 大きい場合：双方に1回だけ現れる要素を目印にして分割
+    const c = new Map(); for (let i = a0; i < a1; i++) { const x = c.get(a[i]); c.set(a[i], x ? { n: 2 } : { n: 1, i, k: 0 }); }
+    for (let j = b0; j < b1; j++) { const x = c.get(b[j]); if (x) { x.k++; x.j = j; } }
+    const u = []; for (const x of c.values()) if (x.n === 1 && x.k === 1) u.push([x.i, x.j]);
+    if (!u.length) { for (let i = 0; i < Math.min(n, m); i++) if (a[a0 + i] === b[b0 + i]) out.push([a0 + i, b0 + i]); continue; }
+    const an = lis(u.map(x => x[1])).map(i => u[i]); let pa = a0, pb = b0;
+    for (const [i, j] of an) { out.push([i, j]); st.push([pa, i, pb, j]); pa = i + 1; pb = j + 1; }
+    st.push([pa, a1, pb, b1]);
+  }
+  return out.sort((x, y) => x[0] - y[0]);
+}
+function lis(v) { const t = [], p = Array(v.length); v.forEach((x, i) => { let l = 0, h = t.length; while (l < h) { const m = l + h >> 1; if (v[t[m]] < x) l = m + 1; else h = m; } p[i] = l ? t[l - 1] : -1; t[l] = i; }); const r = []; for (let i = t.length ? t[t.length - 1] : -1; i >= 0; i = p[i]) r.push(i); return r.reverse(); }
+/* 完全一致を軸に、残りを類似度で組にする → [{a,b,same}]（無い側は -1） */
+function align(ka, kb, sim, th, pairEqual) {
+  const ops = [], M = seqMatch(ka, kb); M.push([ka.length, kb.length]); let pa = 0, pb = 0;
+  const flush = (a0, a1, b0, b1) => {
+    if (pairEqual && a1 - a0 === b1 - b0) { for (; a0 < a1; a0++, b0++) ops.push({ a: a0, b: b0 }); return; }
+    for (; a0 < a1; a0++) ops.push({ a: a0, b: -1 }); for (; b0 < b1; b0++) ops.push({ a: -1, b: b0 });
+  };
+  for (const [i, j] of M) {
+    const n = i - pa, m = j - pb;
+    if (n && m) {
+      if (n * m > 60000) { const k = Math.min(n, m); for (let q = 0; q < k; q++) { if (sim(pa + q, pb + q) >= th) ops.push({ a: pa + q, b: pb + q }); else ops.push({ a: pa + q, b: -1 }, { a: -1, b: pb + q }); } flush(pa + k, i, pb + k, j); }
+      else {
+        const w = m + 1, S = new Float32Array(n * m), L = new Float32Array((n + 1) * w);
+        for (let x = n - 1; x >= 0; x--) for (let y = m - 1; y >= 0; y--) { const s = S[x * m + y] = sim(pa + x, pb + y); L[x * w + y] = Math.max(L[(x + 1) * w + y], L[x * w + y + 1], s >= th ? s + L[(x + 1) * w + y + 1] : 0); }
+        let x = 0, y = 0, qa = pa, qb = pb;
+        while (x < n && y < m) {
+          const s = S[x * m + y], v = L[x * w + y];
+          if (s >= th && Math.abs(v - s - L[(x + 1) * w + y + 1]) < 1e-4) { flush(qa, pa + x, qb, pb + y); ops.push({ a: pa + x, b: pb + y }); x++; y++; qa = pa + x; qb = pb + y; }
+          else if (L[(x + 1) * w + y] >= L[x * w + y + 1]) x++; else y++;
+        }
+        flush(qa, i, qb, j);
+      }
+    } else flush(pa, i, pb, j);
+    if (i < ka.length || j < kb.length) ops.push({ a: i, b: j, same: true });
+    pa = i + 1; pb = j + 1;
+  }
+  return ops;
+}
+const gramC = new Map();
+function grams(s) { let g = gramC.get(s); if (!g) { g = new Map(); const t = s.replace(/\s+/g, ' ').slice(0, 3000); if (t.length < 2) g.set(t, 1); for (let i = 0; i < t.length - 1; i++) { const k = t.substr(i, 2); g.set(k, (g.get(k) || 0) + 1); } g.n = Math.max(1, t.length - 1); if (gramC.size > 20000) gramC.clear(); gramC.set(s, g); } return g; }
+function textSim(a, b) { if (a === b) return 1; if (!a || !b) return 0; const x = grams(a), y = grams(b); let c = 0; const [p, q] = x.size < y.size ? [x, y] : [y, x]; for (const [k, v] of p) { const u = q.get(k); if (u) c += Math.min(u, v); } return 2 * c / (x.n + y.n); }
+
+const seger = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ja', { granularity: 'word' }) : null;
+function tokens(s) {
+  const out = [];
+  for (const p of s.split(/(\uE000[^\uE001]*\uE001|\n)/)) { if (!p) continue; if (p[0] === '\uE000' || p === '\n') out.push(p); else if (seger) for (const x of seger.segment(p)) out.push(x.segment); else out.push(...(p.match(/[A-Za-z]+|\d+(?:[.,]\d+)*|[ァ-ヶー]+|\s+|[\s\S]/gu) || [])); }
+  return out;
+}
+const fmtNote = (a, b) => `${a || '標準'} → ${b || '標準'}`;
+/* A,B: {t:文字列, f:[文字ごとの書式]} → [{k:eq|del|ins|fmt, s, n}] */
+function inline(A, B) {
+  const ta = tokens(A.t), tb = tokens(B.t), M = seqMatch(ta.map(norm), tb.map(norm)), segs = [];
+  const add = (k, s, n) => { if (!s) return; const l = segs[segs.length - 1]; if (l && l.k === k && l.n === n) l.s += s; else segs.push({ k, s, n }); };
+  let i = 0, j = 0, pa = 0, pb = 0;
+  for (const [x, y] of [...M, [ta.length, tb.length]]) {
+    let d = '', n = ''; while (i < x) d += ta[i++]; while (j < y) n += tb[j++];
+    pa += d.length; pb += n.length;
+    if (opt.ws && !norm(d) && !norm(n)) add('eq', n); else { add('del', d); add('ins', n); }
+    if (x < ta.length && y < tb.length) {
+      const s = tb[y], fa = A.f && A.f[pa] || '', fb = B.f && B.f[pb] || '';
+      if (opt.fmt && s.trim() && fa !== fb) add('fmt', s, fmtNote(fa, fb)); else add('eq', s);
+      pa += ta[x].length; pb += s.length; i = x + 1; j = y + 1;
+    }
+  }
+  // 変更に挟まれた1文字だけの一致は、まとめて変更として見せる
+  const out = []; let d = '', n = '';
+  const fl = () => { if (d) out.push({ k: 'del', s: d }); if (n) out.push({ k: 'ins', s: n }); d = n = ''; };
+  segs.forEach((g, q) => {
+    if (g.k === 'del') d += g.s; else if (g.k === 'ins') n += g.s;
+    else if (g.k === 'eq' && g.s.length <= 1 && g.s !== '\n' && d && n && segs[q + 1] && 'del ins'.includes(segs[q + 1].k) && segs[q + 2] && segs[q + 2].k === 'ins') { d += g.s; n += g.s; }
+    else { fl(); out.push(g); }
+  }); fl();
+  return out;
+}
+const segHtml = (segs, side) => segs.map(g => g.k === 'eq' ? txt(g.s) : g.k === 'fmt' ? `<span class="f" title="書式: ${esc(g.n)}">${txt(g.s)}</span>` : g.k === 'del' ? (side === 'b' ? '' : `<del>${txt(g.s)}</del>`) : (side === 'a' ? '' : `<ins>${txt(g.s)}</ins>`)).join('');
+const segNotes = segs => [...new Set(segs.filter(g => g.k === 'fmt').map(g => `「${plain(g.s).trim().slice(0, 16)}」 ${g.n}`))].slice(0, 4);
+
+/* ---- 段落・表の行の並びの比較（Word と PowerPoint で共用） ---- */
+const bKey = b => (b.cells ? 'R' + b.cells.map(c => norm(c.t)).join('\u241f') : 'P' + norm(b.t));
+const bText = b => b.cells ? b.cells.map(c => c.t).join(' ') : b.t;
+const blockSim = (A, B) => (i, j) => {
+  const a = A[i], b = B[j]; if (!a.cells !== !b.cells) return 0;
+  const s = textSim(norm(bText(a)), norm(bText(b)));
+  if (a.cells) { const n = Math.max(a.cells.length, b.cells.length), e = a.cells.filter((c, q) => b.cells[q] && norm(c.t) === norm(b.cells[q].t)).length; return Math.max(s, e / n); }
+  return (A.length === 1 && B.length === 1 && a.t.trim() && b.t.trim()) || (a.t.includes('\uE000') && b.t.includes('\uE000')) ? Math.max(s, .4) : s; // 1対1の短文・画像どうしは「変更」とみなす
+};
+function diffBlocks(A, B, th = 0.38) {
+  const ops = align(A.map(bKey), B.map(bKey), blockSim(A, B), th);
+  const res = ops.map(o => {
+    const a = A[o.a], b = B[o.b];
+    if (!a || !b) return { k: a ? 'del' : 'ins', a, b };
+    const r = { k: 'eq', a, b, notes: [] };
+    if (a.cells) {
+      r.cells = align(a.cells.map(c => norm(c.t)), b.cells.map(c => norm(c.t)), (i, j) => textSim(a.cells[i].t, b.cells[j].t), .4, true).map(c => { const x = a.cells[c.a], y = b.cells[c.b]; return !x ? { k: 'ins', b: y } : !y ? { k: 'del', a: x } : { k: 'eq', segs: inline(x, y) }; });
+      if (r.cells.some(c => c.k !== 'eq' || c.segs.some(s => s.k !== 'eq'))) r.k = 'chg';
+      r.cells.forEach(c => c.segs && r.notes.push(...segNotes(c.segs)));
+    } else { r.segs = inline(a, b); if (r.segs.some(s => s.k !== 'eq')) r.k = 'chg'; r.notes = segNotes(r.segs); }
+    if (opt.fmt && (a.style || '') !== (b.style || '')) { r.k = 'chg'; r.notes.unshift('スタイル: ' + fmtNote(a.style, b.style)); }
+    return r;
+  });
+  const dels = new Map(); res.forEach(r => { if (r.k === 'del' && bText(r.a).trim().length >= 8) dels.set(bKey(r.a), r); });
+  res.forEach(r => { if (r.k === 'ins') { const d = dels.get(bKey(r.b)); if (d && !d.mv) d.mv = r.mv = true; } });
+  // 空段落だけの増減は数えない
+  return res.filter(r => !((r.k === 'del' || r.k === 'ins') && !bText(r.a || r.b).trim()));
+}
+const blockIn = b => b.cells ? `<div class="tr">${b.cells.map(c => `<div>${txt(c.t)}</div>`).join('')}</div>` : (b.list ? '• ' : '') + txt(b.t);
+function blockHtml(r, side) {
+  const b = r.b || r.a, hd = b.head ? ' h' : '';
+  if (side && ((side === 'a' && !r.a) || (side === 'b' && !r.b))) return '<div class="void"></div>';
+  const cls = r.k === 'eq' ? '' : r.mv ? ' mv' : ' ' + r.k;
+  const mark = r.k !== 'eq' && side !== 'b' || (side === 'b' && r.k === 'ins') ? ' data-c' : '';
+  let h;
+  if (r.k === 'ins' || r.k === 'del') { const e = r.k; h = (r.mv ? `<span class="tag t-mv">${e === 'del' ? '移動元' : '移動先'}</span>` : `<span class="tag t-${e}">${e === 'del' ? '削除' : '追加'}</span>`) + (r.mv ? blockIn(b) : b.cells ? `<div class="tr">${b.cells.map(c => `<div class="c${e[0]}">${txt(c.t)}</div>`).join('')}</div>` : `<${e}>${blockIn(b)}</${e}>`); }
+  else if (r.cells) h = `<div class="tr">${r.cells.map(c => c.k === 'eq' ? `<div>${segHtml(c.segs, side)}</div>` : (side === 'a' && c.k === 'ins') || (side === 'b' && c.k === 'del') ? '' : `<div class="c${c.k[0]}">${txt((c.a || c.b).t)}</div>`).join('')}</div>`;
+  else h = (b.list ? '• ' : '') + segHtml(r.segs, side);
+  if (r.notes && r.notes.length && side !== 'a') h += `<div class="fn">書式　${r.notes.map(esc).join('／')}</div>`;
+  return `<div class="bl${cls}${hd}"${mark}>${h || '&nbsp;'}</div>`;
+}
+function blocksHtml(res, ctx = 1, only = opt.only) {
+  const keep = res.map(r => r.k !== 'eq'); if (only) res.forEach((r, i) => { if (r.k !== 'eq') for (let d = -ctx; d <= ctx; d++) if (keep[i + d] === false) keep[i + d] = 1; });
+  let h = '', gap = 0; const two = opt.view === 'side', fl = () => { if (gap) h += `<div class="gap">変更なし ${gap} 段落</div>`; gap = 0; };
+  res.forEach((r, i) => { if (only && !keep[i]) { gap++; return; } fl(); h += two ? `<div class="two">${blockHtml(r, 'a')}${blockHtml(r, 'b')}</div>` : blockHtml(r); }); fl();
+  return h;
+}
+const nChg = res => res.filter(r => r.k !== 'eq').length;
+
+/* ================= 書式の説明 ================= */
+const COLN = { '000000':'黒', 'FFFFFF':'白', 'FF0000':'赤', 'FFFF00':'黄', '00FF00':'緑', '0000FF':'青', 'C00000':'濃い赤', '00B050':'緑', '0070C0':'青', '00B0F0':'水色', 'FFC000':'オレンジ', '7030A0':'紫', '92D050':'黄緑', '002060':'紺' };
+const colName = c => { if (!c) return ''; c = c.toUpperCase(); if (c.length === 8) c = c.slice(2); return COLN[c] || (/^[0-9A-F]{6}$/.test(c) ? '#' + c : c); };
+
+/* ================= Word ================= */
+async function readDocx(pkg) {
+  const main = [...(await pkg.rels('')).values()].find(r => r.type === 'officeDocument')?.path || 'word/document.xml';
+  const doc = await pkg.xml(main), rels = await pkg.rels(main); if (!doc) throw new Error('Word の本文が見つかりません');
+  const styles = new Map(), part = t => [...rels.values()].filter(r => r.type === t).map(r => r.path);
+  const sx = part('styles')[0] && await pkg.xml(part('styles')[0]);
+  for (const s of kids(sx, 'style')) { const n = at(kid(s, 'name'), 'val') || at(s, 'styleId'); styles.set(at(s, 'styleId'), { n: n.replace(/^heading (\d)/i, '見出し $1').replace(/^Normal$/i, '').replace(/^Title$/i, '表題').replace(/^List Paragraph$/i, 'リスト段落'), h: /^(heading \d|title)/i.test(n) }); }
+  let tracked = false;
+  const rfmt = rp => {
+    if (!rp) return ''; const f = [];
+    const rs = at(kid(rp, 'rStyle'), 'val'); if (rs && styles.get(rs)?.n) f.push(styles.get(rs).n);
+    if (onOff(kid(rp, 'b'))) f.push('太字'); if (onOff(kid(rp, 'i'))) f.push('斜体'); const u = kid(rp, 'u'); if (u && onOff(u)) f.push('下線');
+    if (onOff(kid(rp, 'strike')) || onOff(kid(rp, 'dstrike'))) f.push('取り消し線');
+    const c = at(kid(rp, 'color'), 'val'); if (c && c !== 'auto' && c !== '000000') f.push('文字色' + colName(c));
+    const hl = at(kid(rp, 'highlight'), 'val'); if (hl && hl !== 'none') f.push('蛍光ペン ' + hl);
+    const sh = at(kid(rp, 'shd'), 'fill'); if (sh && sh !== 'auto') f.push('網かけ' + colName(sh));
+    const sz = at(kid(rp, 'sz'), 'val'); if (sz) f.push(sz / 2 + 'pt');
+    const va = at(kid(rp, 'vertAlign'), 'val'); if (va === 'superscript') f.push('上付き'); if (va === 'subscript') f.push('下付き');
+    const rf = kid(rp, 'rFonts'), fn = at(rf, 'eastAsia') || at(rf, 'ascii'); if (fn) f.push(fn);
+    return f.join('・');
+  };
+  async function container(root, R) {
+    const out = [];
+    async function para(p) {
+      const pp = kid(p, 'pPr'), st = styles.get(at(kid(pp, 'pStyle'), 'val')), b = { t: '', f: [], style: st?.n || '', head: !!st?.h, list: !!kid(pp, 'numPr') }, boxes = [];
+      const put = (s, f) => { for (let i = 0; i < s.length; i++) b.f.push(f); b.t += s; };
+      let fld = 0, inInstr = [];
+      const walk = async (e, f) => {
+        for (const c of kids(e)) {
+          switch (c.localName) {
+            case 'r': await walk(c, rfmt(kid(c, 'rPr'))); break;
+            case 't': if (!inInstr.includes(true)) put(c.textContent, f); break;
+            case 'delText': if (opt.rev === 'old') put(c.textContent, f); break;
+            case 'del': case 'moveFrom': tracked = true; if (opt.rev === 'old') await walk(c, f); break;
+            case 'ins': case 'moveTo': tracked = true; if (opt.rev === 'new') await walk(c, f); break;
+            case 'tab': put('\t', f); break;
+            case 'br': case 'cr': if (at(c, 'type') !== 'page') put('\n', f); break;
+            case 'noBreakHyphen': put('-', f); break;
+            case 'sym': put(String.fromCodePoint(parseInt(at(c, 'char'), 16) || 0xFFFD), f); break;
+            case 'footnoteReference': case 'endnoteReference': put('［注］', f); break;
+            case 'fldChar': { const t = at(c, 'fldCharType'); if (t === 'begin') inInstr.push(true); else if (t === 'separate') inInstr[inInstr.length - 1] = false; else inInstr.pop(); break; }
+            case 'oMath': case 'oMathPara': put(all(c, 't').map(t => t.textContent).join(''), '数式'); break;
+            case 'AlternateContent': await walk(kid(c, 'Choice') || kid(c, 'Fallback'), f); break;
+            case 'drawing': case 'pict': case 'object': {
+              for (const bl of [...all(c, 'blip'), ...all(c, 'imagedata')]) { const r = R.get(rid(bl, 'embed') || rid(bl)); if (r && !r.ext) { const k = await addMedia(pkg, r.path); if (k) put(IMG(k), f); } }
+              for (const ch of all(c, 'chart')) { const r = R.get(rid(ch)); if (r) boxes.push(...await chartBlocks(pkg, r.path)); }
+              for (const d of all(c, 'relIds')) { const r = R.get(rid(d, 'dm')); if (r) boxes.push(...await smartBlocks(pkg, r.path)); }
+              const seen = all(c, 'txbxContent'); for (const x of seen) if (!seen.some(o => o !== x && o.contains(x))) boxes.push(...await container(x, R));
+              break;
+            }
+            case 'rPr': case 'pPr': case 'instrText': case 'rt': break;
+            default: await walk(c, f);
+          }
+        }
+      };
+      await walk(p, ''); out.push(b, ...boxes);
+    }
+    async function go(e) {
+      for (const c of kids(e)) {
+        if (c.localName === 'p') await para(c);
+        else if (c.localName === 'tbl') {
+          for (const tr of all(c, 'tr')) {
+            if (tr.closest && [...parents(tr)].find(x => x.localName === 'tbl') !== c) continue;
+            const pr = kid(tr, 'trPr'); if (kid(pr, 'ins')) { tracked = true; if (opt.rev === 'old') continue; } if (kid(pr, 'del')) { tracked = true; if (opt.rev === 'new') continue; }
+            const cells = [];
+            const tcs = []; const ftc = x => { for (const k of kids(x)) { if (k.localName === 'tc') tcs.push(k); else if (/^(sdt|sdtContent|customXml)$/.test(k.localName)) ftc(k); } }; ftc(tr);
+            for (const tc of tcs) { const bs = await container(tc, R), o = { t: '', f: [] }; bs.forEach((b, i) => { if (i) { o.t += '\n'; o.f.push(''); } if (b.cells) b.cells.forEach((x, q) => { if (q) { o.t += '\t'; o.f.push(''); } o.t += x.t; o.f = o.f.concat(x.f || Array(x.t.length).fill('')); }); else { o.t += b.t; o.f = o.f.concat(b.f || Array(b.t.length).fill('')); } }); cells.push(o); }
+            out.push({ cells });
+          }
+        } else if (/^(del|moveFrom)$/.test(c.localName)) { tracked = true; if (opt.rev === 'old') await go(c); }
+        else if (/^(ins|moveTo|sdt|sdtContent|customXml|body)$/.test(c.localName)) await go(c);
+      }
+    }
+    await go(root); return out;
+  }
+  const secs = [{ n: '本文', b: await container(kid(doc, 'body'), rels) }];
+  for (const [t, n] of [['header', 'ヘッダー'], ['footer', 'フッター']]) { const b = [], seen = new Set(); for (const p of part(t)) for (const x of await container(await pkg.xml(p), await pkg.rels(p))) { const k = bKey(x); if (bText(x).trim() && !seen.has(k)) { seen.add(k); b.push(x); } } secs.push({ n, b }); }
+  for (const [t, n, el] of [['footnotes', '脚注', 'footnote'], ['endnotes', '文末脚注', 'endnote'], ['comments', 'コメント', 'comment']]) {
+    const b = [], p = part(t)[0];
+    if (p) for (const e of kids(await pkg.xml(p), el)) { if (/separator|continuation/i.test(at(e, 'type') || '')) continue; const c = await container(e, await pkg.rels(p)); if (el === 'comment' && c[0]) { const w = (at(e, 'author') || '不明') + '：'; if (!c[0].cells) { c[0].t = w + c[0].t; c[0].f = Array(w.length).fill('').concat(c[0].f); } } b.push(...c); }
+    secs.push({ n, b });
+  }
+  return { type: 'docx', secs, tracked };
+}
+function* parents(e) { while ((e = e.parentElement)) yield e; }
+const line = t => ({ t, f: [] });
+async function chartBlocks(pkg, path) {
+  const x = await pkg.xml(path); if (!x) return []; const out = [], v = e => all(e, 'v').map(q => q.textContent);
+  const ti = all(all(x, 'title')[0], 't').map(t => t.textContent).join(''); if (ti) out.push(line('グラフタイトル: ' + ti));
+  for (const s of all(x, 'ser')) {
+    const name = v(kid(s, 'tx')).join('') || '系列', cat = kid(s, 'cat') || kid(s, 'xVal'), val = kid(s, 'val') || kid(s, 'yVal');
+    const cs = new Map(all(cat, 'pt').map(p => [at(p, 'idx'), v(p)[0]])); out.push(line('系列: ' + name)); for (const p of all(val, 'pt')) out.push({ cells: [line(name), line(cs.get(at(p, 'idx')) ?? String(+at(p, 'idx') + 1)), line(v(p)[0] ?? '')] });
+  }
+  return out;
+}
+async function smartBlocks(pkg, path) { const x = await pkg.xml(path); return all(x, 'p').map(p => line(all(p, 't').map(t => t.textContent).join(''))).filter(b => b.t); }
+
+function diffDocx(A, B) {
+  const secs = A.secs.map((s, i) => ({ n: s.n, r: diffBlocks(s.b, B.secs[i].b) })).filter(s => s.r.length), S = { ins: 0, del: 0, chg: 0, mv: 0 };
+  secs.forEach(s => s.r.forEach(r => { if (r.mv) { if (r.k === 'ins') S.mv++; } else if (r.k !== 'eq') S[r.k]++; }));
+  const notes = []; if (A.tracked || B.tracked) notes.push(`変更履歴が残っています（${[A.tracked && '変更前', B.tracked && '変更後'].filter(Boolean).join('・')}のファイル）。「${opt.rev === 'new' ? 'すべて承認した状態' : 'すべて元に戻した状態'}」で比較しています。`);
+  return { pills: [['追加', S.ins, 'ins'], ['削除', S.del, 'del'], ['変更', S.chg, 'chg'], ['移動', S.mv, 'mv']], unit: '段落', notes, secs: secs.map(s => ({ n: s.n, c: nChg(s.r), html: () => blocksHtml(s.r) })) };
+}
+
+/* ================= Excel ================= */
+const c2n = s => { let n = 0; for (const c of s) n = n * 26 + c.charCodeAt(0) - 64; return n; };
+const n2c = n => { let s = ''; while (n > 0) { n--; s = String.fromCharCode(65 + n % 26) + s; n = Math.floor(n / 26); } return s; };
+const REF = /("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[\p{L}\p{N}_.\[\]]+)!)?(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![\p{L}\p{N}_(.])/gu;
+/* 数式中のセル参照を書き換える。fn(シート接頭辞,列,行,$列,$行) */
+function mapRefs(f, fn) {
+  let sheet = null, end = -1;
+  return f.replace(REF, (m, str, sh, dc, c, dr, r, off) => {
+    if (str) return m; const prev = f[off - 1];
+    if (!sh && prev && /[\p{L}\p{N}_.$]/u.test(prev)) return m;
+    if (sh) sheet = sh; else if (!(prev === ':' && end === off - 1)) sheet = null; // A!B1:B9 の後半もAのセル
+    end = off + m.length; const o = fn(sheet, c2n(c), +r, dc, dr); return o ? (sh || '') + dc + n2c(o[0]) + dr + o[1] : (sh || '') + '#削除';
+  });
+}
+const BUILTIN = { 1:'0', 2:'0.00', 3:'#,##0', 4:'#,##0.00', 9:'0%', 10:'0.00%', 11:'0.00E+00', 14:'yyyy/m/d', 20:'h:mm', 21:'h:mm:ss', 22:'yyyy/m/d h:mm', 49:'@' };
+const isDate = (id, code) => (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58) || (!!code && id >= 164 && /[ymdhsge]/i.test(code.replace(/"[^"]*"|\\.|\[(?!h+\]|m+\]|s+\])[^\]]*\]|General|E[+-]/gi, '')));
+function showNum(v, id, code, d1904) {
+  const x = Number(v); if (!isFinite(x)) return v;
+  if (isDate(id, code) && x >= 0 && x < 2958466) {
+    const ms = Math.round((x + (d1904 ? 1462 : x < 60 ? 1 : 0)) * 86400) * 1000, d = new Date(Date.UTC(1899, 11, 30) + ms), p = n => String(n).padStart(2, '0'), tm = Math.abs(x % 1) > 1e-6, t = `${d.getUTCHours()}:${p(d.getUTCMinutes())}` + (d.getUTCSeconds() ? ':' + p(d.getUTCSeconds()) : '');
+    return x < 1 && tm ? t : `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}` + (tm ? ' ' + t : '');
+  }
+  const r = q => String(Number(q.toPrecision(15)));
+  if (code && /%/.test(code.replace(/"[^"]*"/g, ''))) return r(x * 100) + '%';
+  if (code && /#,##0/.test(code) && Math.abs(x) < 1e15) { const [i, d] = r(x).split('.'); return i.replace(/\B(?=(\d{3})+$)/g, ',') + (d ? '.' + d : ''); }
+  return r(x);
+}
+async function readXlsx(pkg) {
+  const main = [...(await pkg.rels('')).values()].find(r => r.type === 'officeDocument')?.path || 'xl/workbook.xml';
+  const wb = await pkg.xml(main), rels = await pkg.rels(main); if (!wb) throw new Error('Excel のブックが見つかりません');
+  const part = t => [...rels.values()].find(r => r.type === t)?.path, sst = [], d1904 = ['1', 'true'].includes(at(kid(wb, 'workbookPr'), 'date1904'));
+  const rich = si => kids(si).map(c => c.localName === 't' ? c.textContent : c.localName === 'r' ? kids(c, 't').map(t => t.textContent).join('') : '').join('');
+  if (part('sharedStrings')) for (const si of kids(await pkg.xml(part('sharedStrings')), 'si')) sst.push(rich(si));
+  const xf = []; { const s = part('styles') && await pkg.xml(part('styles')); if (s) {
+    const nf = new Map(kids(kid(s, 'numFmts'), 'numFmt').map(n => [+at(n, 'numFmtId'), at(n, 'formatCode')]));
+    const col = c => !c ? '' : at(c, 'rgb') ? colName(at(c, 'rgb')) : at(c, 'theme') != null ? 'テーマ色' + at(c, 'theme') + (at(c, 'tint') ? `(${(+at(c, 'tint')).toFixed(2)})` : '') : at(c, 'indexed') != null && at(c, 'indexed') !== '64' ? '色' + at(c, 'indexed') : '';
+    const fonts = kids(kid(s, 'fonts'), 'font').map(f => { const o = []; if (onOff(kid(f, 'b'))) o.push('太字'); if (onOff(kid(f, 'i'))) o.push('斜体'); if (kid(f, 'u') && onOff(kid(f, 'u'))) o.push('下線'); if (onOff(kid(f, 'strike'))) o.push('取り消し線'); const c = col(kid(f, 'color')); if (c && c !== 'テーマ色1' && c !== '黒') o.push('文字色' + c); const fs = at(kid(f, 'sz'), 'val'), nm = [at(kid(f, 'name'), 'val'), fs && fs + 'pt'].filter(Boolean).join(' '); if (nm) o.push(nm); return o; });
+    const fills = kids(kid(s, 'fills'), 'fill').map(f => { const p = kid(f, 'patternFill'), t = at(p, 'patternType'); return kid(f, 'gradientFill') ? '塗りグラデーション' : !p || !t || t === 'none' ? '' : t === 'solid' ? '塗り' + (col(kid(p, 'fgColor')) || '黒') : '塗り模様' + t; });
+    const bord = kids(kid(s, 'borders'), 'border').map(b => { const o = kids(b).filter(x => at(x, 'style') && at(x, 'style') !== 'none').map(x => ({ left:'左', right:'右', start:'左', end:'右', top:'上', bottom:'下', diagonal:'斜め' }[x.localName] || '') + (at(x, 'style') === 'thin' ? '' : '(' + at(x, 'style') + ')')); return o.length ? '罫線' + o.join('') : ''; });
+    for (const x of kids(kid(s, 'cellXfs'), 'xf')) { const id = +at(x, 'numFmtId') || 0, code = nf.get(id) || BUILTIN[id] || '', al = kid(x, 'alignment'); xf.push({ id, code, fill: fills[+at(x, 'fillId')] || '', p: [...(fonts[+at(x, 'fontId')] || []), fills[+at(x, 'fillId')] || '', bord[+at(x, 'borderId')] || '', code ? '表示形式 ' + code : id ? '表示形式' + id : '', at(al, 'horizontal') ? { left:'左揃え', center:'中央揃え', right:'右揃え' }[at(al, 'horizontal')] || '' : '', at(al, 'wrapText') === '1' ? '折り返し' : ''].filter(Boolean) }); }
+  } }
+  const sheets = [];
+  for (const s of kids(kid(wb, 'sheets'), 'sheet')) {
+    const r = rels.get(rid(s)), sh = { name: at(s, 'name'), hidden: /hidden/i.test(at(s, 'state') || ''), rows: new Map(), merges: [], comments: new Map(), extra: [], imgs: [] }; sheets.push(sh);
+    if (!r || r.type !== 'worksheet') { sh.other = true; if (!r) continue; }
+    const x = await pkg.xml(r.path), shared = new Map(), empt = []; let R = 0, maxC = 0;
+    for (const row of kids(kid(x, 'sheetData'), 'row')) {
+      R = +at(row, 'r') || R + 1; let C = 0; const m = new Map();
+      for (const c of kids(row, 'c')) {
+        const ref = c.getAttribute('r'); C = ref ? c2n(ref.replace(/\d+/, '')) : C + 1;
+        const t = c.getAttribute('t') || 'n', st = xf[+c.getAttribute('s') || 0], v = kid(c, 'v')?.textContent ?? '', fe = kid(c, 'f'); let d = v, n = false, f = '';
+        if (t === 's') d = sst[+v] ?? ''; else if (t === 'inlineStr') d = rich(kid(c, 'is') || c); else if (t === 'b') d = v === '1' ? 'TRUE' : v === '0' ? 'FALSE' : ''; else if (t === 'n' && v !== '') { d = showNum(v, st?.id, st?.code, d1904); n = true; }
+        if (fe) { f = fe.textContent; const si = fe.getAttribute('si'); if (fe.getAttribute('t') === 'shared') { if (f) shared.set(si, { f, R, C }); else { const o = shared.get(si); if (o) f = mapRefs(o.f, (_, cc, rr, dc, dr) => [dc ? cc : cc + C - o.C, dr ? rr : rr + R - o.R]); } } }
+        const cell = { d: d.replace(/\r\n?/g, '\n'), k: n ? 'n' + Number(Number(v).toPrecision(14)) : 's' + d, n, f, s: st };
+        if (d !== '' || f) { m.set(C, cell); maxC = Math.max(maxC, C); } else if (st && st.fill) empt.push([R, C, cell]);
+      }
+      if (m.size) sh.rows.set(R, m);
+    }
+    for (const [r2, c2, ce] of empt) if (c2 <= maxC && sh.rows.has(r2)) sh.rows.get(r2).set(c2, ce);
+    sh.merges = kids(kid(x, 'mergeCells'), 'mergeCell').map(m => at(m, 'ref'));
+    for (const q of (await pkg.rels(r.path)).values()) {
+      if (q.type === 'comments') { const cx = await pkg.xml(q.path); for (const c of all(cx, 'comment')) sh.comments.set(at(c, 'ref'), rich(kid(c, 'text')).trim()); }
+      if (q.type === 'drawing') for (const g of (await pkg.rels(q.path)).values()) { if (g.type === 'image' && !g.ext) { const k = await addMedia(pkg, g.path); if (k) sh.imgs.push(k); } if (g.type === 'chart') sh.extra.push(...await chartBlocks(pkg, g.path)); if (g.type === 'diagramData') sh.extra.push(...await smartBlocks(pkg, g.path)); }
+      if (q.type === 'drawing') for (const a of [...all(await pkg.xml(q.path), 'sp')]) { const t = all(a, 'p').map(p => all(p, 't').map(t => t.textContent).join('')).join('\n').trim(); if (t) sh.extra.push(line('図形の文字: ' + t)); }
+    }
+  }
+  return { type: 'xlsx', sheets };
+}
+const sheetBag = s => { const m = new Map(); let n = 0; for (const r of s.rows.values()) for (const c of r.values()) { m.set(c.k, (m.get(c.k) || 0) + 1); if (++n > 3000) return m; } return m; };
+const bagSim = (a, b) => { let c = 0, n = 0; for (const v of a.values()) n += v; for (const v of b.values()) n += v; for (const [k, v] of a) c += Math.min(v, b.get(k) || 0); return n ? 2 * c / n : 0; };
+function alignSheet(A, B) {
+  const ra = [...A.rows.keys()].sort((x, y) => x - y), rb = [...B.rows.keys()].sort((x, y) => x - y);
+  const cols = S => { const m = new Map(); for (const [r, row] of S.rows) for (const [c, x] of row) { if (x.d === '' && !x.f) continue; let o = m.get(c); if (!o) m.set(c, o = { c, h: r, hk: norm(x.k), bag: new Map(), sig: [] }); if (r < o.h) { o.h = r; o.hk = norm(x.k); } if (o.bag.size < 400) { const k = norm(x.k); o.bag.set(k, (o.bag.get(k) || 0) + 1); } o.sig.push(x.k); } return [...m.values()].sort((x, y) => x.c - y.c); };
+  const ca = cols(A), cb = cols(B);
+  const co = align(ca.map(c => c.sig.join('\u241f')), cb.map(c => c.sig.join('\u241f')), (i, j) => bagSim(ca[i].bag, cb[j].bag) + (ca[i].hk === cb[j].hk ? .5 : 0) + (ca[i].c === cb[j].c ? .02 : 0), .3, true).map(o => ({ a: ca[o.a]?.c, b: cb[o.b]?.c }));
+  const mc = co.filter(o => o.a && o.b), key = (S, r, w) => { const row = S.rows.get(r); return mc.map(o => { const x = row.get(o[w]); return x ? norm(x.k) : ''; }); };
+  const ka = ra.map(r => key(A, r, 'a')), kb = rb.map(r => key(B, r, 'b'));
+  const sim = (i, j) => { let e = 0, n = 0; const x = ka[i], y = kb[j]; for (let q = 0; q < x.length; q++) if (x[q] || y[q]) { n++; if (x[q] === y[q]) e += q === 0 ? 1.5 : 1; } return n ? e / n : 0; };
+  const ro = align(ka.map(k => k.join('\u241f')), kb.map(k => k.join('\u241f')), sim, .34, true).map(o => ({ a: ra[o.a], b: rb[o.b] }));
+  const mapper = l => { const m = l.filter(o => o.a && o.b); return { m: new Map(m.map(o => [o.a, o.b])), dead: new Set(l.filter(o => o.a && !o.b).map(o => o.a)), k: m.map(o => o.a), v: m.map(o => o.b) }; };
+  return { cols: co, rows: ro, cm: mapper(co), rm: mapper(ro) };
+}
+const mapPos = (m, x) => { if (m.m.has(x)) return m.m.get(x); if (m.dead.has(x)) return 0; let l = 0, h = m.k.length; while (l < h) { const q = l + h >> 1; if (m.k[q] < x) l = q + 1; else h = q; } return l ? x + m.v[l - 1] - m.k[l - 1] : x; };
+function diffXlsx(A, B) {
+  // シートの対応付け：同名 → 残りは内容の近さ（名前変更）
+  const pairs = [], ub = new Set(B.sheets), ua = [];
+  for (const a of A.sheets) { const b = B.sheets.find(s => s.name === a.name && ub.has(s)); if (b) { ub.delete(b); pairs.push([a, b]); } else ua.push(a); }
+  for (const a of ua) { let best = null, bs = .5; const ba = sheetBag(a); for (const b of ub) { const s = bagSim(ba, sheetBag(b)); if (s > bs) { bs = s; best = b; } } if (best) ub.delete(best); pairs.push([a, best]); }
+  for (const b of ub) pairs.push([null, b]);
+  pairs.sort((x, y) => (x[1] ? B.sheets.indexOf(x[1]) : A.sheets.indexOf(x[0]) - .5) - (y[1] ? B.sheets.indexOf(y[1]) : A.sheets.indexOf(y[0]) - .5));
+  const al = new Map(); for (const [a, b] of pairs) if (a && b) al.set(a.name, { b, ...alignSheet(a, b) });
+  const bare = p => p.slice(0, -1).replace(/^'|'$/g, '').replace(/''/g, "'"), T = { cell: 0, ri: 0, rd: 0, ci: 0, cd: 0 }, secs = [], book = [];
+  for (const [a, b] of pairs) {
+    const S = a && b ? al.get(a.name) : null, notes = [], list = []; let rows = [], cols = [], extra = [];
+    if (!S) {
+      const s = a || b, k = a ? 'del' : 'ins', cs = new Set(); for (const r of s.rows.values()) for (const c of r.keys()) cs.add(c);
+      cols = [...cs].sort((x, y) => x - y).map(c => a ? { a: c } : { b: c });
+      rows = [...s.rows.keys()].sort((x, y) => x - y).map(r => ({ [a ? 'a' : 'b']: r, k, cells: cols.map(c => { const x = s.rows.get(r).get(c.a || c.b); return x ? { k: 'eq', x } : null; }) }));
+      secs.push({ n: s.name, tag: [a ? '削除されたシート' : '追加されたシート', k], c: 1, rows, cols, notes, list, extra: [], whole: k }); book.push(k); continue;
+    }
+    if (a.name !== b.name) notes.push(`シート名の変更: ${a.name} → ${b.name}`);
+    if (a.hidden !== b.hidden) notes.push(b.hidden ? 'シートが非表示になりました' : 'シートが再表示されました');
+    cols = S.cols; const cm = S.cm;
+    const tr = f => mapRefs(f, (sh, c, r) => { const o = sh ? al.get(bare(sh)) : S; if (!o) return [c, r]; const x = mapPos(o.cm, c), y = mapPos(o.rm, r); return x && y ? [x, y] : null; });
+    const ren = f => { for (const [n, o] of al) if (n !== o.b.name) f = f.split(n + '!').join(o.b.name + '!').split(`'${n}'!`).join(`'${o.b.name}'!`); return f; };
+    for (const r of S.rows) {
+      const x = r.a && a.rows.get(r.a), y = r.b && b.rows.get(r.b), o = { a: r.a, b: r.b, k: !x ? 'ins' : !y ? 'del' : 'eq', cells: [] };
+      if (o.k === 'ins') T.ri++; if (o.k === 'del') T.rd++;
+      if (o.k !== 'eq') list.push({ k: o.k, at: `${r.b || r.a}行`, a: o.k === 'del' ? [...x.values()].map(c => c.d).join(' | ') : '', b: o.k === 'ins' ? [...y.values()].map(c => c.d).join(' | ') : '', n: o.k === 'ins' ? '行の追加' : '行の削除' });
+      for (const c of cols) {
+        const p = x && c.a ? x.get(c.a) : null, q = y && c.b ? y.get(c.b) : null;
+        if (!p && !q) { o.cells.push(null); continue; }
+        if (o.k !== 'eq') { o.cells.push({ k: 'eq', x: p || q }); continue; }
+        if (!c.a || !c.b) { o.cells.push({ k: c.a ? 'del' : 'ins', x: p || q }); continue; }
+        const dv = norm(p?.k || 's') !== norm(q?.k || 's'), fa = p?.f || '', fb = q?.f || '', df = fa !== fb && ren(tr(fa)) !== fb;
+        const sa = p?.s?.p || [], sb = q?.s?.p || [], ds = opt.fmt && !!p && !!q && sa.join() !== sb.join();
+        if (!dv && !df && !ds) { o.cells.push({ k: 'eq', x: q }); continue; }
+        const fn = ds ? fmtNote(sa.filter(z => !sb.includes(z)).join('・') || (sa.length ? 'なし' : ''), sb.filter(z => !sa.includes(z)).join('・') || 'なし') : '';
+        const kind = [dv && (fa && !df ? '値（再計算）' : '値'), df && '数式', ds && '書式'].filter(Boolean).join('・');
+        o.cells.push({ k: 'chg', p, q, dv, df, fn, kind }); o.ch = true; T.cell++;
+        list.push({ k: 'chg', at: n2c(c.b) + r.b + (n2c(c.a) + r.a !== n2c(c.b) + r.b ? `（旧 ${n2c(c.a)}${r.a}）` : ''), a: (dv ? p?.d || '' : '') + (df && fa ? '\n=' + fa : ''), b: (dv ? q?.d || '' : '') + (df && fb ? '\n=' + fb : ''), n: kind + (fn ? '\n' + fn : '') });
+      }
+      rows.push(o);
+    }
+    for (const c of cols) if (!c.a || !c.b) { T[c.a ? 'cd' : 'ci']++; list.unshift({ k: c.a ? 'del' : 'ins', at: n2c(c.a || c.b) + '列', a: '', b: '', n: c.a ? '列の削除' : '列の追加' }); }
+    const mr = m => m.split(':').map(p => { const [, c, r] = /([A-Z]+)(\d+)/.exec(p) || []; return c ? n2c(mapPos(cm, c2n(c)) || c2n(c)) + (mapPos(S.rm, +r) || +r) : p; }).join(':');
+    const ma = a.merges.map(mr), m1 = b.merges.filter(m => !ma.includes(m)), m2 = a.merges.filter((m, i) => !b.merges.includes(ma[i]));
+    if (m1.length) notes.push('セル結合の追加: ' + m1.slice(0, 20).join(', ') + (m1.length > 20 ? ' ほか' : '')); if (m2.length) notes.push('セル結合の解除: ' + m2.slice(0, 20).join(', ') + (m2.length > 20 ? ' ほか' : ''));
+    const cma = new Map([...a.comments].map(([k, v]) => [mr(k), v]));
+    for (const [k, v] of b.comments) { if (!cma.has(k)) notes.push(`コメント追加 ${k}: ${v}`); else if (norm(cma.get(k)) !== norm(v)) notes.push(`コメント変更 ${k}: ${cma.get(k)} → ${v}`); } for (const [k, v] of cma) if (!b.comments.has(k)) notes.push(`コメント削除 ${k}: ${v}`);
+    const im = (p, q) => { const l = q.slice(); return p.filter(k => { const i = l.indexOf(k); if (i >= 0) l.splice(i, 1); return i < 0; }); };
+    const ia = im(b.imgs, a.imgs), id = im(a.imgs, b.imgs);
+    extra = diffBlocks(a.extra, b.extra); if (!nChg(extra)) extra = [];
+    ia.forEach(k => extra.push({ k: 'ins', b: line(IMG(k)) })); id.forEach(k => extra.push({ k: 'del', a: line(IMG(k)) }));
+    const c = rows.filter(r => r.k !== 'eq' || r.ch).length + cols.filter(c => !c.a || !c.b).length + notes.length + nChg(extra);
+    secs.push({ n: b.name, c, rows, cols, notes, list, extra });
+  }
+  return { pills: [['セルの変更', T.cell, 'chg'], ['行の追加', T.ri, 'ins'], ['行の削除', T.rd, 'del'], ['列の追加', T.ci, 'ins'], ['列の削除', T.cd, 'del'], ['シートの追加', book.filter(k => k === 'ins').length, 'ins'], ['シートの削除', book.filter(k => k === 'del').length, 'del']], notes: [],
+    secs: secs.map(s => ({ n: s.n, tag: s.tag, c: s.c, html: () => (s.notes.length ? `<ul class="notes">${s.notes.map(n => `<li data-c>${esc(n)}</li>`).join('')}</ul>` : '') + (opt.view === 'list' && !s.whole ? listHtml(s) : gridHtml(s)) + (s.extra.length ? '<div class="ch"><div class="hd">図・グラフ</div>' + blocksHtml(s.extra) + '</div>' : '') })) };
+}
+const LIM = 2000;
+function gridHtml(s) {
+  if (!s.rows.length) return '';
+  const only = opt.only && !s.whole, chg = s.rows.map(r => r.k !== 'eq' || r.ch), keep = chg.slice(), hasCol = s.cols.some(c => !c.a || !c.b); if (only) { chg.forEach((c, i) => { if (c) for (let d = -2; d <= 2; d++) if (keep[i + d] === false) keep[i + d] = true; }); if (keep.some(Boolean) || hasCol) for (let i = 0; i < (hasCol && !keep.some(Boolean) ? 6 : 1) && i < keep.length; i++) keep[i] = true; }
+  if (only && !keep.some(Boolean)) return '';
+  const cols = s.cols.map((c, i) => [c, i]).slice(0, 300), nx = s.cols.length - cols.length;
+  let h = `<div class="tw" tabindex="0" role="region" aria-label="変更内容の表"><table class="grid"><thead><tr><th>旧</th><th>新</th>${cols.map(([c]) => `<th class="${s.whole ? '' : !c.a ? 'ci' : !c.b ? 'cd' : ''}"${!s.whole && (!c.a || !c.b) ? ' data-c' : ''}>${n2c(c.b || c.a)}${s.whole ? '' : !c.a ? ' ＋' : !c.b ? ' −' : c.a !== c.b ? `<br><small>旧${n2c(c.a)}</small>` : ''}</th>`).join('')}</tr></thead><tbody>`, gap = 0, n = 0, cut = 0;
+  const fl = () => { if (gap) h += `<tr><td class="gp" colspan="${cols.length + 2}">変更なし ${gap} 行</td></tr>`; gap = 0; };
+  s.rows.forEach((r, i) => {
+    if (only && !keep[i]) { gap++; return; } if (n >= LIM) { cut++; return; } n++; fl();
+    const rc = r.k === 'ins' ? 'ci' : r.k === 'del' ? 'cd' : '';
+    h += `<tr${chg[i] && (!s.whole || i === 0) ? ' data-c' : ''}><td class="rn ${rc}">${r.a || (s.whole ? '' : '＋')}</td><td class="rn ${rc}">${r.b || (s.whole ? '' : '−')}</td>` + cols.map(([, q]) => {
+      const c = r.cells[q]; if (!c) return `<td class="${rc}"></td>`;
+      if (c.k !== 'chg') return `<td class="${rc || (c.k === 'ins' ? 'ci' : c.k === 'del' ? 'cd' : '')}${c.x.n ? ' num' : ''}"${c.x.f ? ` title="=${esc(c.x.f)}"` : ''}>${esc(c.x.d)}</td>`;
+      let b = c.dv ? ((c.p?.d || '').length + (c.q?.d || '').length > 40 && !c.q?.n ? segHtml(inline({ t: c.p?.d || '' }, { t: c.q?.d || '' })) : (c.p?.d ? `<del>${esc(c.p.d)}</del>` : '') + (c.p?.d && c.q?.d ? '<br>' : '') + (c.q?.d ? `<ins>${esc(c.q.d)}</ins>` : '')) : esc((c.q || c.p).d);
+      if (c.df) b += `<span class="fx">${c.p?.f ? `<del>=${esc(c.p.f)}</del> ` : ''}${c.q?.f ? `<ins>=${esc(c.q.f)}</ins>` : c.p?.f ? '→ 値を直接入力' : ''}</span>`;
+      return `<td class="${c.dv || c.df ? 'cc' : 'cf'}${(c.q || c.p).n ? ' num' : ''}" title="${esc(c.kind + (c.fn ? ' / ' + c.fn : ''))}">${b}</td>`;
+    }).join('') + '</tr>';
+  }); fl();
+  return h + '</tbody></table></div>' + (cut ? `<div class="gap">表示は ${LIM} 行までです（残り ${cut} 行）</div>` : '') + (nx ? `<div class="gap">表示は 300 列までです（残り ${nx} 列）</div>` : '');
+}
+function listHtml(s) {
+  if (!s.list.length) return ''; const L = s.list.slice(0, LIM);
+  return `<div class="tw" tabindex="0" role="region" aria-label="変更内容の表"><table><thead><tr><th>場所</th><th>種類</th><th>変更前</th><th>変更後</th></tr></thead><tbody>${L.map(l => `<tr data-c><td>${esc(l.at)}</td><td><span class="tag t-${l.k}">${esc(l.n.split('\n')[0])}</span>${l.n.includes('\n') ? '<br>' + esc(l.n.split('\n')[1]) : ''}</td><td>${l.a.trim() ? `<del>${esc(l.a.trim())}</del>` : ''}</td><td>${l.b.trim() ? `<ins>${esc(l.b.trim())}</ins>` : ''}</td></tr>`).join('')}</tbody></table></div>` + (s.list.length > LIM ? `<div class="gap">表示は ${LIM} 件までです（残り ${s.list.length - LIM} 件）</div>` : '');
+}
+
+/* ================= PowerPoint ================= */
+async function readPptx(pkg) {
+  const main = [...(await pkg.rels('')).values()].find(r => r.type === 'officeDocument')?.path || 'ppt/presentation.xml';
+  const pres = await pkg.xml(main), prel = await pkg.rels(main); if (!pres) throw new Error('PowerPoint のデータが見つかりません');
+  const sz = kid(pres, 'sldSz'), W = +at(sz, 'cx') || 12192000, H = +at(sz, 'cy') || 6858000, slides = [];
+  for (const id of kids(kid(pres, 'sldIdLst'), 'sldId')) {
+    const path = prel.get(rid(id))?.path, x = path && await pkg.xml(path); if (!x) continue;
+    const rel = await pkg.rels(path), find = (m, t) => [...m.values()].find(r => r.type === t)?.path;
+    const lp = find(rel, 'slideLayout'), lx = lp && await pkg.xml(lp), lr = lp ? await pkg.rels(lp) : new Map(), mp = find(lr, 'slideMaster'), mx = mp && await pkg.xml(mp), mr = mp ? await pkg.rels(mp) : new Map(), tp = find(mr, 'theme'), tx = tp && await pkg.xml(tp);
+    const theme = {}; for (const c of kids(all(tx, 'clrScheme')[0])) { const v = c.firstElementChild; theme[c.localName] = at(v, 'lastClr') || at(v, 'val'); } const cmap = kid(mx, 'clrMap');
+    const color = e => {
+      if (!e) return null; const c = e.firstElementChild; if (!c) return null; let v = c.localName === 'srgbClr' ? at(c, 'val') : c.localName === 'sysClr' ? at(c, 'lastClr') : null;
+      if (c.localName === 'schemeClr') { const n = at(c, 'val'); v = theme[at(cmap, n) || n]; } if (!/^[0-9a-f]{6}$/i.test(v || '')) return null;
+      const lm = +at(kid(c, 'lumMod'), 'val') / 1e5 || 1, lo = +at(kid(c, 'lumOff'), 'val') / 1e5 || 0, al = at(kid(c, 'alpha'), 'val');
+      const rgb = [0, 2, 4].map(i => Math.max(0, Math.min(255, Math.round((parseInt(v.substr(i, 2), 16) / 255 * lm + lo) * 255)))); return al ? `rgba(${rgb},${al / 1e5})` : `rgb(${rgb})`;
+    };
+    const phOf = e => kid(e, 'nvSpPr', 'nvPr', 'ph') || kid(e, 'nvPicPr', 'nvPr', 'ph') || kid(e, 'nvGraphicFramePr', 'nvPr', 'ph'), ty = t => ({ ctrTitle: 'title', subTitle: 'body', obj: 'body', '': 'body' }[t || ''] || t);
+    const base = ph => { if (!ph) return []; const t = at(ph, 'type'), i = at(ph, 'idx'), ls = all(lx, 'sp').filter(phOf), ms = all(mx, 'sp').filter(phOf); const l = (i && ls.find(s => at(phOf(s), 'idx') === i)) || ls.find(s => ty(at(phOf(s), 'type')) === ty(t)); const mt = ty(l ? at(phOf(l), 'type') : t); return [l, ms.find(s => ty(at(phOf(s), 'type')) === mt)].filter(Boolean); };
+    const sl = { shapes: [], notes: [], cms: [], hidden: at(x, 'show') === '0', bg: null, id: at(id, 'id'), W, H };
+    for (const s of [x, lx, mx]) { const b = kid(s, 'cSld', 'bg', 'bgPr', 'solidFill') || kid(s, 'cSld', 'bg', 'bgRef'); const c = color(b); if (c) { sl.bg = c; break; } }
+    const text = (tb, bs, ph) => {
+      const st = [kid(tb, 'lstStyle'), ...bs.map(b => kid(b, 'txBody', 'lstStyle')), kid(mx, 'txStyles', !ph ? 'otherStyle' : ty(at(ph, 'type')) === 'title' ? 'titleStyle' : 'bodyStyle')], sc = (+at(kid(tb, 'bodyPr', 'normAutofit'), 'fontScale') || 1e5) / 1e5;
+      return kids(tb, 'p').map(p => {
+        const pp = kid(p, 'pPr'), lv = +at(pp, 'lvl') || 0, ls = st.map(s => kid(s, `lvl${lv + 1}pPr`)).filter(Boolean), dr = ls.map(l => kid(l, 'defRPr')).filter(Boolean), inh = n => { for (const d of dr) if (at(d, n) != null) return at(d, n); };
+        const o = { t: '', f: [], runs: [], al: at(pp, 'algn') || ls.map(l => at(l, 'algn')).find(Boolean), lv, bu: !kid(pp, 'buNone') && (!!kid(pp, 'buChar') || !!kid(pp, 'buAutoNum') || (ph && !/title|subTitle/i.test(at(ph, 'type') || '') && ls.some(l => kid(l, 'buChar')) && !(ls[0] && kid(ls[0], 'buNone')))) };
+        for (const r of kids(p)) {
+          const t = r.localName === 'br' ? '\n' : /^(r|fld)$/.test(r.localName) ? kids(r, 't').map(t => t.textContent).join('') : r.localName === 'm' || r.localName === 'AlternateContent' ? all(kid(r, 'Choice') || r, 't').map(t => t.textContent).join('') : ''; if (!t) continue;
+          const rp = kid(r, 'rPr'), f = [], on = n => at(rp, n) === '1' || at(rp, n) === 'true', c = color(kid(rp, 'solidFill')), lt = kid(rp, 'ea') || kid(rp, 'latin');
+          if (on('b')) f.push('太字'); if (on('i')) f.push('斜体'); if (at(rp, 'u') && at(rp, 'u') !== 'none') f.push('下線'); if (/^(sng|dbl)Strike$/.test(at(rp, 'strike') || '')) f.push('取り消し線'); if (at(rp, 'sz')) f.push(at(rp, 'sz') / 100 + 'pt');
+          if (c) { const m = c.match(/\d+/g); f.push('文字色' + colName(m.slice(0, 3).map(q => (+q).toString(16).padStart(2, '0')).join(''))); } if (at(lt, 'typeface') && !/^\+/.test(at(lt, 'typeface'))) f.push(at(lt, 'typeface'));
+          const F = f.join('・'); for (let i = 0; i < t.length; i++) o.f.push(F); o.t += t;
+          o.runs.push({ t, sz: (+(at(rp, 'sz') || inh('sz') || 1800)) / 100 * sc, b: at(rp, 'b') != null ? on('b') : inh('b') === '1', i: on('i'), c: c || dr.map(d => color(kid(d, 'solidFill'))).find(Boolean) });
+        }
+        return o;
+      });
+    };
+    const tree = async (e, T) => {
+      for (const s of kids(e)) {
+        const k = s.localName; if (k === 'AlternateContent') { await tree(kid(s, 'Choice') || kid(s, 'Fallback'), T); continue; }
+        if (!/^(sp|pic|graphicFrame|cxnSp|grpSp)$/.test(k)) continue;
+        const nv = kids(s).find(c => /^nv/.test(c.localName)), cn = kid(nv, 'cNvPr'), pr = kid(s, 'spPr') || kid(s, 'grpSpPr'), ph = phOf(s), bs = base(ph);
+        const xf = kid(pr, 'xfrm') || kid(s, 'xfrm') || bs.map(b => kid(b, 'spPr', 'xfrm')).find(Boolean), of = kid(xf, 'off'), ex = kid(xf, 'ext'), g = xf && of && ex ? { x: +at(of, 'x'), y: +at(of, 'y'), w: +at(ex, 'cx'), h: +at(ex, 'cy') } : null;
+        if (k === 'grpSp') { const co = kid(xf, 'chOff'), ce = kid(xf, 'chExt'); let N = T; if (g && co && ce) { const sx = g.w / (+at(ce, 'cx') || 1), sy = g.h / (+at(ce, 'cy') || 1); N = { x: T.x + (g.x - at(co, 'x') * sx) * T.a, y: T.y + (g.y - at(co, 'y') * sy) * T.d, a: T.a * sx, d: T.d * sy }; } await tree(s, N); continue; }
+        const o = { id: at(cn, 'id'), name: at(cn, 'name') || '', kind: k, b: [], ph: at(ph, 'type') || (ph ? 'body' : ''), rot: (+at(xf, 'rot') || 0) / 60000, fh: at(xf, 'flipH') === '1', fv: at(xf, 'flipV') === '1', geo: at(kid(pr, 'prstGeom'), 'prst') || '' };
+        if (g) Object.assign(o, { x: T.x + g.x * T.a, y: T.y + g.y * T.d, w: g.w * T.a, h: g.h * T.d });
+        o.fill = color(kid(pr, 'solidFill')) || (!ph && pr && !kid(pr, 'noFill') && k === 'sp' ? color(kid(s, 'style', 'fillRef')) : null); const ln = kid(pr, 'ln'); o.line = color(kid(ln, 'solidFill')) || (ln && kid(ln, 'noFill') ? null : color(kid(s, 'style', 'lnRef')));
+        const fc = color(kid(s, 'style', 'fontRef')), tb = kid(s, 'txBody'); if (tb) { o.paras = text(tb, bs, ph); if (fc) o.fc = fc; o.anchor = at(kid(tb, 'bodyPr'), 'anchor') || bs.map(b => at(kid(b, 'txBody', 'bodyPr'), 'anchor')).find(Boolean); o.b = o.paras.map(p => ({ t: p.t, f: p.f, list: p.bu })); }
+        const bl = kid(s, 'blipFill', 'blip') || kid(pr, 'blipFill', 'blip'), br = bl && rel.get(rid(bl, 'embed')); if (br && !br.ext) o.img = await addMedia(pkg, br.path);
+        const gd = kid(s, 'graphic', 'graphicData'); if (gd) {
+          const tbl = kid(gd, 'tbl'), ch = all(gd, 'chart')[0], sm = all(gd, 'relIds')[0];
+          if (tbl) { o.kind = 'table'; o.b = kids(tbl, 'tr').map(tr => ({ cells: kids(tr, 'tc').filter(c => at(c, 'hMerge') !== '1').map(c => { const ps = text(kid(c, 'txBody'), [], null), q = { t: '', f: [] }; ps.forEach((p, i) => { if (i) { q.t += '\n'; q.f.push(''); } q.t += p.t; q.f = q.f.concat(p.f); }); return q; }) })); }
+          else if (ch && rel.get(rid(ch))) { o.kind = 'chart'; o.b = await chartBlocks(pkg, rel.get(rid(ch)).path); }
+          else if (sm && rel.get(rid(sm, 'dm'))) { o.kind = 'smart'; o.b = await smartBlocks(pkg, rel.get(rid(sm, 'dm')).path); } else o.kind = 'object';
+        }
+        o.txt = o.b.map(bText).join('\n'); sl.shapes.push(o);
+      }
+    };
+    await tree(kid(x, 'cSld', 'spTree'), { x: 0, y: 0, a: 1, d: 1 });
+    const np = find(rel, 'notesSlide'), nx = np && await pkg.xml(np); for (const s of all(nx, 'sp')) if (at(phOf(s), 'type') === 'body') sl.notes.push(...text(kid(s, 'txBody'), [], null).map(p => ({ t: p.t, f: p.f })));
+    for (const r of rel.values()) if (r.type === 'comments') for (const c of all(await pkg.xml(r.path), 'cm')) sl.cms.push(line((kid(c, 'text')?.textContent || all(c, 't').map(t => t.textContent).join('')).trim()));
+    sl.txt = sl.shapes.map(s => s.txt + (s.img ? IMG(s.img) : '')).join('\n'); sl.title = (sl.shapes.find(s => /title/i.test(s.ph) && s.txt.trim())?.txt || sl.shapes.find(s => s.txt.trim())?.txt || '').replace(/\s+/g, ' ').slice(0, 40); slides.push(sl);
+  }
+  return { type: 'pptx', slides };
+}
+const KN = { sp: '図形', pic: '画像', table: '表', chart: 'グラフ', smart: 'SmartArt', cxnSp: '線', object: 'オブジェクト', graphicFrame: 'オブジェクト' };
+const cmS = v => (v / 360000).toFixed(1);
+function greedy(A, B, score, th) { const c = []; A.forEach((a, i) => B.forEach((b, j) => { const s = score(a, b, i, j); if (s >= th) c.push([s, i, j]); })); c.sort((x, y) => y[0] - x[0]); const ua = new Set(), ub = new Set(), m = []; for (const [, i, j] of c) if (!ua.has(i) && !ub.has(j)) { ua.add(i); ub.add(j); m.push([i, j]); } return m; }
+function diffSlide(a, b) {
+  const out = [], mk = { a: new Map(), b: new Map() };
+  const m = greedy(a.shapes, b.shapes, (x, y) => { if (x.kind !== y.kind) return 0; let s = x.id === y.id && x.name === y.name ? .55 : x.id === y.id || x.name === y.name ? .25 : 0; if (x.txt.trim() || y.txt.trim()) s += textSim(x.txt, y.txt); else if (x.img || y.img) s += x.img === y.img ? 1 : 0; else if (x.geo === y.geo) s += .3; if (x.x != null && y.x != null && Math.abs(x.x - y.x) + Math.abs(x.y - y.y) + Math.abs(x.w - y.w) + Math.abs(x.h - y.h) < 40000) s += .3; return s; }, .5);
+  const nm = s => `${KN[s.kind] || ''}「${s.name}」`;
+  for (const [i, j] of m.sort((x, y) => x[1] - y[1])) {
+    const x = a.shapes[i], y = b.shapes[j], r = diffBlocks(x.b, y.b, .3), n = []; let k = '';
+    if (nChg(r)) k = 'chg'; if (x.img !== y.img) { k = 'chg'; n.push('画像の差し替え'); }
+    if (x.x != null && y.x != null) { const mv = Math.abs(x.x - y.x) > 36000 || Math.abs(x.y - y.y) > 36000, rs = Math.abs(x.w - y.w) > 36000 || Math.abs(x.h - y.h) > 36000; if (mv) n.push(`位置 (${cmS(x.x)}, ${cmS(x.y)}) → (${cmS(y.x)}, ${cmS(y.y)}) cm`); if (rs) n.push(`サイズ ${cmS(x.w)}×${cmS(x.h)} → ${cmS(y.w)}×${cmS(y.h)} cm`); if ((mv || rs) && !k) k = 'mv'; }
+    if (Math.abs(x.rot - y.rot) > .5) { n.push(`回転 ${x.rot.toFixed(0)}° → ${y.rot.toFixed(0)}°`); k = k || 'mv'; }
+    if (opt.fmt && (x.fill || '') !== (y.fill || '')) { n.push('塗りつぶしの変更'); k = k || 'chg'; } if (opt.fmt && (x.line || '') !== (y.line || '')) { n.push('線の色の変更'); k = k || 'chg'; }
+    if (k) { mk.a.set(x, k); mk.b.set(y, k); out.push({ k, h: nm(y), n, r: nChg(r) ? r : null, img: x.img !== y.img ? [x.img, y.img] : null }); }
+  }
+  const ua = new Set(m.map(q => q[0])), ub = new Set(m.map(q => q[1])), whole = (s, k) => s.b.filter(q => bText(q).trim()).map(q => ({ k, [k === 'del' ? 'a' : 'b']: q }));
+  const empty = s => s.ph && !s.txt.trim() && !s.img && s.kind === 'sp';
+  a.shapes.forEach((s, i) => { if (!ua.has(i) && !empty(s)) { mk.a.set(s, 'del'); out.push({ k: 'del', h: nm(s), n: [], r: whole(s, 'del'), img: s.img ? [s.img, null] : null }); } });
+  b.shapes.forEach((s, i) => { if (!ub.has(i) && !empty(s)) { mk.b.set(s, 'ins'); out.push({ k: 'ins', h: nm(s), n: [], r: whole(s, 'ins'), img: s.img ? [null, s.img] : null }); } });
+  for (const [k, n] of [['notes', 'ノート'], ['cms', 'コメント']]) { const r = diffBlocks(a[k], b[k]); if (nChg(r)) out.push({ k: 'chg', h: n, n: [], r }); }
+  if (a.hidden !== b.hidden) out.push({ k: 'chg', h: 'スライド', n: [b.hidden ? '非表示に変更' : '再表示に変更'] }); if (opt.fmt && (a.bg || '') !== (b.bg || '')) out.push({ k: 'chg', h: 'スライド', n: ['背景色の変更'] });
+  return { out, mk };
+}
+function slideHtml(s, mk) {
+  const X = v => (v / s.W * 100).toFixed(3) + '%', Y = v => (v / s.H * 100).toFixed(3) + '%';
+  return `<div class="sl" style="aspect-ratio:${s.W}/${s.H};${s.bg ? 'background:' + s.bg : ''}">` + s.shapes.map(o => {
+    if (o.x == null) return ''; const k = mk && mk.get(o); let st = `left:${X(o.x)};top:${Y(o.y)};width:${X(o.w)};height:${Y(o.h)};`, h = '';
+    if (o.kind === 'cxnSp' || o.geo === 'line') { const f = o.fh !== o.fv; h = `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="${f ? 100 : 0}" x2="100" y2="${f ? 0 : 100}" stroke="${o.line || '#666'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`; }
+    else {
+      if (o.rot) st += `transform:rotate(${o.rot}deg);`; if (o.fill) st += `background:${o.fill};`; if (o.line) st += `border:1px solid ${o.line};`; if (/ellipse/.test(o.geo)) st += 'border-radius:50%;'; if (/round/i.test(o.geo)) st += 'border-radius:1.2cqw;';
+      if (o.img) { const m = media.get(o.img); h += m && m.url ? `<img src="${m.url}" alt="">` : '<div class="ph">画像</div>'; }
+      if (o.kind === 'table') h += `<table>${o.b.map(r => `<tr>${r.cells.map(c => `<td>${esc(c.t)}</td>`).join('')}</tr>`).join('')}</table>`;
+      else if (/^(chart|smart|object)$/.test(o.kind)) h += `<div class="ph">${KN[o.kind]}</div>`;
+      if (o.paras && o.txt.trim()) { st += `padding:.35cqw .75cqw;justify-content:${{ ctr: 'center', b: 'flex-end' }[o.anchor] || 'flex-start'};`; h += o.paras.map(p => `<p style="text-align:${{ ctr: 'center', r: 'right', just: 'justify' }[p.al] || 'left'};padding-left:${p.lv * 2}cqw;font-size:${(p.runs[0]?.sz || 12) * 1270000 / s.W}cqw;">${p.bu && p.t ? '• ' : ''}${p.runs.map(r => `<span style="font-size:${(r.sz * 1270000 / s.W).toFixed(2)}cqw;${r.b ? 'font-weight:700;' : ''}${r.i ? 'font-style:italic;' : ''}${r.c || o.fc ? 'color:' + (r.c || o.fc) : ''}">${esc(r.t)}</span>`).join('') || '&nbsp;'}</p>`).join(''); }
+    }
+    return `<div class="sh${k ? ' mk ' + k : ''}" style="${st}">${h}</div>`;
+  }).join('') + '</div>';
+}
+function diffPptx(A, B) {
+  const a = A.slides, b = B.slides, m = greedy(a, b, (x, y, i, j) => (x.txt === y.txt ? 1 : textSim(x.txt, y.txt)) + (x.id === y.id ? .35 : 0) + .05 / (1 + Math.abs(i - j)) + (x.title && x.title === y.title ? .15 : 0), .45).sort((x, y) => x[1] - y[1]);
+  const stay = new Set(lis(m.map(q => q[0])).map(i => m[i][1])), mb = new Map(m.map(q => [q[1], q[0]])), ma = new Set(m.map(q => q[0])), T = { ins: 0, del: 0, chg: 0, mv: 0 }, secs = [];
+  const one = (s, k, cap) => () => `<div data-c class="slides"><figure><figcaption>${cap}</figcaption>${slideHtml(s)}</figure></div>` + blocksHtml(s.shapes.flatMap(o => o.b).concat(s.notes.map(n => ({ ...n, t: 'ノート: ' + n.t, f: [] }))).filter(q => bText(q).trim()).map(q => ({ k, [k === 'del' ? 'a' : 'b']: q }))).replace(/ data-c/g, '');
+  const dels = a.map((s, i) => i).filter(i => !ma.has(i)); let di = 0;
+  const pushDel = lim => { while (di < dels.length && dels[di] < lim) { const i = dels[di++]; T.del++; secs.push({ n: `旧 ${i + 1}枚目　${a[i].title}`, short: `旧${i + 1}`, tag: ['削除', 'del'], c: 1, html: one(a[i], 'del', '変更前') }); } };
+  b.forEach((s, j) => {
+    const i = mb.get(j); if (i === undefined) { T.ins++; secs.push({ n: `${j + 1}枚目　${s.title}`, short: `${j + 1}`, tag: ['追加', 'ins'], c: 1, html: one(s, 'ins', '変更後') }); return; }
+    if (stay.has(j)) pushDel(i); const d = diffSlide(a[i], s), mv = !stay.has(j); if (mv) T.mv++; if (d.out.length) T.chg++;
+    secs.push({ n: `${j + 1}枚目　${s.title}`, short: `${j + 1}`, sub: i !== j ? `旧 ${i + 1}枚目` : '', tag: mv ? ['移動', 'mv'] : null, c: d.out.length + (mv ? 1 : 0), html: () => `<div class="slides"${mv && !d.out.length ? ' data-c' : ''}><figure><figcaption>変更前（${i + 1}枚目）</figcaption>${slideHtml(a[i], d.mk.a)}</figure><figure><figcaption>変更後（${j + 1}枚目）</figcaption>${slideHtml(s, d.mk.b)}</figure></div>` + d.out.map(o => `<div class="ch" data-c><div class="hd"><span class="tag t-${o.k}">${{ chg: '変更', ins: '追加', del: '削除', mv: '配置' }[o.k]}</span>${esc(o.h)}</div>${o.n.length ? `<div class="fn">${o.n.map(esc).join('／')}</div>` : ''}${o.img ? `<div>${o.img[0] ? `<del>${imgHtml(o.img[0])}</del> ` : ''}${o.img[0] && o.img[1] ? '→ ' : ''}${o.img[1] ? `<ins>${imgHtml(o.img[1])}</ins>` : ''}</div>` : ''}${o.r ? blocksHtml(o.r).replace(/ data-c/g, '') : ''}</div>`).join('') });
+  }); pushDel(Infinity);
+  const notes = []; if (a[0] && b[0] && (a[0].W !== b[0].W || a[0].H !== b[0].H)) notes.push(`スライドサイズの変更: ${cmS(a[0].W)}×${cmS(a[0].H)} → ${cmS(b[0].W)}×${cmS(b[0].H)} cm`);
+  return { pills: [['変更', T.chg, 'chg'], ['追加', T.ins, 'ins'], ['削除', T.del, 'del'], ['移動', T.mv, 'mv']], unit: 'スライド', notes, secs };
+}
+
+/* ================= 画面 ================= */
+const slot = { a: null, b: null }; let D = null, seq = 0, marks = [], cur = -1;
+const VIEWS = { xlsx: [['grid', '表'], ['list', '変更の一覧']], doc: [['inline', '1列にまとめる'], ['side', '左右に並べる']] };
+const say = (s, e) => { $('#msg').textContent = s; $('#msg').className = 'msg' + (e ? ' err' : ''); };
+const tick = () => new Promise(r => setTimeout(r, 20));
+function paintSlots() { for (const k of 'ab') { const e = $('#s' + k), f = slot[k]; e.classList.toggle('set', !!f); e.querySelector('strong').textContent = f ? f.name : 'ファイルを選ぶ'; e.querySelector('span').textContent = f ? `${(f.size / 1024).toFixed(0)} KB・${new Date(f.lastModified).toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' })}` : '.xlsx .docx .pptx'; } $('#swap').disabled = !(slot.a && slot.b); }
+function guide(st, err) { // 結果がないときの案内。st: '' 開始 / 'busy' / 'err' / 'ok'
+  const one = !!slot.a !== !!slot.b, side = slot.a ? '変更後（新）' : '変更前（旧）', e = $('#empty');
+  const ok = st === 'ok' || (st === 'busy' && D); e.classList.toggle('hide', !!ok); e.classList.toggle('err', st === 'err');
+  document.querySelectorAll('.opts, .acts').forEach(x => x.classList.toggle('hide', !ok));
+  if (ok) return; $('#nav').classList.add('hide'); $('#result').innerHTML = '';
+  const [h, p, b] = st === 'busy' ? ['比較しています…', '大きなファイルでは数秒かかります。', ''] : st === 'err' ? ['比較できませんでした', err, '2つのファイルを選び直す'] : one ? ['あと1つ選ぶと比較を始めます', `${side}のファイルを選んでください。`, `${side}を選ぶ`] : ['比べたい2つのファイルを選んでください', '2つ同時に選ぶと、更新日時の古いほうを「変更前」にします。逆だったときは「入れ替え」で直せます。', '2つのファイルを選ぶ'];
+  e.querySelector('h2').textContent = h; e.querySelector('p').textContent = p; $('#open').classList.toggle('hide', !b); $('#open span').textContent = b; $('#open').onclick = () => { pick = st === 'err' ? 'new' : one ? (slot.a ? 'b' : 'a') : ''; $('#file').click(); };
+}
+function flash(b, t) { const s = b.querySelector('span'); b.dataset.t = b.dataset.t || s.textContent; s.textContent = t; b.classList.add('done'); clearTimeout(b.tm); b.tm = setTimeout(() => { s.textContent = b.dataset.t; b.classList.remove('done'); }, 1800); }
+function setFiles(fs, k) {
+  fs = [...fs]; if (!fs.length) return; if (k === 'new') { slot.a = slot.b = null; k = ''; }
+  if (fs.length >= 2) { fs = fs.slice(0, 2).sort((x, y) => x.lastModified - y.lastModified); slot.a = fs[0]; slot.b = fs[1]; } else slot[k || (!slot.a ? 'a' : 'b')] = fs[0];
+  paintSlots(); compare();
+}
+async function load(f) {
+  const p = new Pkg(new Uint8Array(await f.arrayBuffer()));
+  if (p.has('xl/workbook.xml') || p.names(/^xl\/workbook/).length) return readXlsx(p); if (p.names(/^word\//).length) return readDocx(p); if (p.names(/^ppt\//).length) return readPptx(p);
+  throw new Error('Excel・Word・PowerPoint のファイルではありません');
+}
+const TN = { xlsx: 'Excel', docx: 'Word', pptx: 'PowerPoint' };
+async function compare(keep, note) {
+  const id = ++seq; if (!slot.a || !slot.b) { guide(''); return; }
+  guide('busy'); if (D) say('比較しています…'); await tick(); const P = {};
+  try {
+    for (const k of 'ab') { if (keep && D && D.src[k]) { P[k] = D.src[k]; continue; } try { P[k] = await load(slot[k]); } catch (e) { console.error(e); throw new Error(`${slot[k].name}: ${e.message}`); } if (id !== seq) return; }
+    if (P.a.type !== P.b.type) throw new Error(`種類が違うため比較できません（${TN[P.a.type]} と ${TN[P.b.type]}）`);
+    await tick(); if (id !== seq) return;
+    const t = P.a.type; if (!D || D.type !== t) { const v = VIEWS[t === 'xlsx' ? 'xlsx' : 'doc']; $('#view').innerHTML = v.map(x => `<option value="${x[0]}">${x[1]}</option>`).join(''); opt.view = t !== 'xlsx' && innerWidth > 900 ? 'side' : v[0][0]; $('#view').value = opt.view; }
+    D = { type: t, src: P, d: (t === 'xlsx' ? diffXlsx : t === 'docx' ? diffDocx : diffPptx)(P.a, P.b) }; $('#revl').classList.toggle('hide', !(P.a.tracked || P.b.tracked)); guide('ok'); render(); say(note || '');
+  } catch (e) { if (id !== seq) return; console.error(e); D = null; say(''); guide('err', e.message || String(e)); }
+}
+function render() {
+  const { d } = D, tot = d.secs.reduce((s, x) => s + x.c, 0) + (D.type === 'pptx' ? d.notes.length : 0), show = d.secs.map((s, i) => [s, i]).filter(([s]) => s.c || !opt.only);
+  let h = `<div class="files"><span class="tag t-del">旧</span>${esc(slot.a.name)}<br><span class="tag t-ins">新</span>${esc(slot.b.name)}</div>`;
+  h += tot ? `<div class="sum">${d.pills.filter(p => p[1]).map(p => `<span class="pill"><span class="tag t-${p[2]}">${p[0]}</span>${p[1]}${d.unit ? ' ' + d.unit : ''}</span>`).join('')}</div>` : `<div class="sum"><span class="pill">違いは見つかりませんでした</span></div><p class="files noprint">${opt.fmt && !opt.ws && !opt.nk ? '比較対象の内容はすべて同じです。比較しない項目は、下の「比較できる内容と制限」で確認できます。' : '「書式も比較」をオンにするか、「無視」の設定をオフにすると、細かな違いが見つかることがあります。'}</p>`;
+  if (d.notes.length) h += `<ul class="notes">${d.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  if (d.secs.length > 1 && show.length) h += `<nav class="toc">${show.map(([s, i]) => `<a class="${s.c ? '' : 'n'}" href="#s-${i}">${esc(s.short || s.n)}${s.c ? ` <b>${s.tag ? s.tag[0].replace('されたシート', '') : s.c}</b>` : ''}</a>`).join('')}</nav>`;
+  h += show.map(([s, i]) => `<section class="sec" id="s-${i}"><h2>${s.tag ? `<span class="tag t-${s.tag[1]}">${s.tag[0]}</span>` : ''}${esc(s.n)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}${s.c ? '' : '<small>変更なし</small>'}</h2>${s.html()}</section>`).join('');
+  const un = d.secs.length - show.length; if (un && tot) h += `<div class="gap">変更なし: ${un} ${{ xlsx: 'シート', docx: '区分', pptx: 'スライド' }[D.type]}</div>`;
+  $('#result').innerHTML = h; marks = [...document.querySelectorAll('#result [data-c]')]; cur = -1; $('#nav').classList.toggle('hide', !marks.length); $('#pos').textContent = `${marks.length} か所`;
+}
+function go(d) { if (!marks.length) return; marks[cur]?.classList.remove('cur'); cur = cur < 0 ? (d > 0 ? 0 : marks.length - 1) : (cur + d + marks.length) % marks.length; const m = marks[cur]; m.classList.add('cur'); m.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); $('#pos').textContent = `${cur + 1} / ${marks.length}`; }
+async function saveHtml() {
+  const c = $('#result').cloneNode(true), urls = new Map(); c.querySelectorAll('.cur').forEach(e => e.classList.remove('cur'));
+  for (const m of media.values()) if (m.url) urls.set(m.url, m.blob);
+  for (const i of c.querySelectorAll('img')) { const b = urls.get(i.getAttribute('src')); if (!b) continue; if (b instanceof Blob) urls.set(i.getAttribute('src'), await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); })); i.setAttribute('src', urls.get(i.getAttribute('src'))); }
+  const html = `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><title>差分 ${esc(slot.a.name)} → ${esc(slot.b.name)}</title><style>${$('#css').textContent}</style></head><body><main>${c.innerHTML}</main></body></html>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.download = `差分_${slot.b.name.replace(/\.[^.]+$/, '')}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); flash($('#save'), '保存しました');
+}
+let pick = 'a';
+for (const k of 'ab') {
+  const e = $('#s' + k), open = () => { pick = k; $('#file').click(); };
+  e.onclick = open; e.onkeydown = v => { if (v.key === 'Enter' || v.key === ' ') { v.preventDefault(); open(); } };
+  e.ondragover = v => { v.preventDefault(); e.classList.add('over'); }; e.ondragleave = () => e.classList.remove('over'); e.ondrop = v => { v.preventDefault(); v.stopPropagation(); e.classList.remove('over'); setFiles(v.dataTransfer.files, k); };
+}
+$('#file').onchange = e => { setFiles(e.target.files, pick); e.target.value = ''; };
+document.addEventListener('dragover', e => e.preventDefault()); document.addEventListener('drop', e => { e.preventDefault(); setFiles(e.dataTransfer.files); });
+$('#swap').onclick = () => { [slot.a, slot.b] = [slot.b, slot.a]; if (D) [D.src.a, D.src.b] = [D.src.b, D.src.a]; paintSlots(); compare(true, '変更前と変更後を入れ替えました'); };
+$('#view').innerHTML = '<option>自動</option>'; $('#view').onchange = e => { opt.view = e.target.value; if (D) render(); };
+$('#only').onchange = e => { opt.only = e.target.checked; if (D) render(); };
+for (const k of ['fmt', 'ws', 'nk']) $('#' + k).onchange = e => { opt[k] = e.target.checked; if (D) compare(true); };
+$('#rev').onchange = e => { opt.rev = e.target.value; compare(); };
+for (const k of ['only', 'fmt']) $('#' + k).checked = true; for (const k of ['ws', 'nk']) $('#' + k).checked = false; $('#rev').value = 'new';
+$('#next').onclick = () => go(1); $('#prev').onclick = () => go(-1); $('#save').onclick = saveHtml; $('#print').onclick = () => print(); guide('');
+</script>
+</body>
+</html>

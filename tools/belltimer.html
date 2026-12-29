@@ -10,20 +10,25 @@
   --bg:light-dark(#f5f4f0,#121214);--fg:light-dark(#1c1c1e,#f2f2f4);--muted:light-dark(#6c6c72,#9a9aa3);
   --card:light-dark(#fff,#1d1d21);--line:light-dark(#e2e0da,#2d2d33);
   --accent:#2f6fde;--b1:#d99a00;--b2:#e0641b;--b3:#cf2f2a;
+  --r:14px;--r-s:10px;--gap:12px;--tap:44px;--dur:180ms;
 }
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box}
+button,input{font:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.ic{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 html,body{margin:0;background:var(--bg);color:var(--fg);
   font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif}
 .wrap{max-width:760px;margin:0 auto;padding:16px}
-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
-.iconbtn{background:none;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--gap)}
+h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
+.iconbtn{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);background:none;border:1px solid var(--line);color:var(--fg);border-radius:var(--r-s);padding:0 12px;font-size:14px;cursor:pointer;transition:background var(--dur)}
+.iconbtn:hover{background:var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:var(--gap)}
 
 /* display */
-#display{text-align:center;transition:background .3s,color .3s;position:relative;overflow:hidden}
+#display{text-align:center;transition:background var(--dur),color var(--dur);position:relative;overflow:hidden}
 #phase{font-size:14px;color:var(--muted);font-weight:600;min-height:1.3em}
 #time{font-variant-numeric:tabular-nums;font-weight:700;line-height:1;
   font-size:clamp(64px,22vw,168px);letter-spacing:.01em;margin:6px 0 4px}
@@ -37,7 +42,7 @@ h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
 #display.p3{background:color-mix(in srgb,var(--b3) 18%,var(--card))}
 #display.p3 #time{color:var(--b3)}
 #display.p3 #phase{color:var(--b3)}
-#display.flash::after{content:"";position:absolute;inset:0;background:var(--fg);opacity:.18;animation:fl .6s ease-out forwards;pointer-events:none}
+#display.flash::after{content:"";position:absolute;inset:0;background:var(--fg);opacity:.18;animation:fl 200ms ease-out forwards;pointer-events:none}
 @keyframes fl{to{opacity:0}}
 
 /* progress */
@@ -48,13 +53,16 @@ h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
 .mk:last-child span{left:auto;right:0;transform:none}
 
 /* controls */
-.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-button.big{font-size:18px;font-weight:700;padding:16px;border-radius:12px;border:none;cursor:pointer;color:#fff;background:var(--accent)}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+button.big{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;font-size:18px;font-weight:700;padding:12px;border-radius:var(--r-s);border:none;cursor:pointer;color:#fff;background:var(--accent);transition:transform var(--dur),background var(--dur)}
 button.big.sec{background:var(--line);color:var(--fg)}
-button.big:active{transform:scale(.98)}
-#bellBtn{grid-column:1/-1;background:var(--b2);font-size:20px;padding:20px}
-.manual{display:flex;gap:8px;grid-column:1/-1}
-.manual button{flex:1;font-size:15px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.big:active,.manual button:active{transform:scale(.98)}
+#bellBtn{grid-column:1/-1;min-height:64px;font-size:19px;color:var(--fg);background:color-mix(in srgb,var(--b2) 14%,var(--card));border:2px solid var(--b2)}
+#bellBtn .ic{color:var(--b2)}
+.manual{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));align-items:center;gap:8px;grid-column:1/-1}
+.manual span{font-size:13px;color:var(--muted)}
+.manual button{min-height:var(--tap);font-size:15px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;transition:transform var(--dur),background var(--dur)}
+.done{background:color-mix(in srgb,var(--b2) 22%,var(--card))!important}
 
 /* settings */
 h2{font-size:15px;margin:0 0 10px}
@@ -64,12 +72,13 @@ h2{font-size:15px;margin:0 0 10px}
 .lbl{font-weight:600;font-size:15px}
 .lbl small{font-weight:400;color:var(--muted);margin-left:4px}
 .tin{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
-.tin input{width:56px;font-size:18px;padding:6px;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.tin input{width:60px;min-height:var(--tap);font-size:18px;padding:6px;text-align:center;border:1px solid var(--line);border-radius:var(--r-s);background:var(--bg);color:var(--fg)}
 .tin input:disabled{opacity:.5}
-input[type=checkbox]{width:20px;height:20px}
-.opts{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
-.opts label{display:flex;align-items:center;gap:8px}
-input[type=range]{width:140px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.row>input[type=checkbox]{margin:11px}
+.opts{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
+.opts label{display:flex;align-items:center;gap:8px;min-height:var(--tap);cursor:pointer}
+input[type=range]{width:140px;height:var(--tap);accent-color:var(--accent)}
 .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6}
 .st{color:var(--muted);font-size:12px}
 .err{color:var(--b3);font-size:13px;min-height:1.2em;margin-top:6px}
@@ -79,9 +88,9 @@ body.fs .settings,body.fs header h1{display:none}
 <body>
 <div class="wrap">
   <header>
-    <h1>🔔 ベルタイマー</h1>
+    <h1><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>ベルタイマー</h1>
     <div>
-      <button class="iconbtn" id="fsBtn" title="全画面">全画面</button>
+      <button class="iconbtn" id="fsBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>全画面</span></button>
     </div>
   </header>
 
@@ -97,11 +106,12 @@ body.fs .settings,body.fs header h1{display:none}
     <div class="controls">
       <button class="big" id="startBtn">スタート</button>
       <button class="big sec" id="resetBtn">リセット</button>
-      <button class="big" id="bellBtn">🔔 ベルを鳴らす</button>
+      <button class="big" id="bellBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span>ベルを1回鳴らす</span></button>
       <div class="manual">
-        <button data-n="1">1回</button>
-        <button data-n="2">2回</button>
-        <button data-n="3">3回</button>
+        <span>回数</span>
+        <button data-n="1" aria-label="ベルを1回鳴らす">1回</button>
+        <button data-n="2" aria-label="ベルを2回鳴らす">2回</button>
+        <button data-n="3" aria-label="ベルを3回鳴らす">3回</button>
       </div>
     </div>
   </section>
@@ -303,6 +313,7 @@ body.fs .settings,body.fs header h1{display:none}
     if (end === 0){
       main = fmt(e);
       $('phase').textContent = running ? '計測中（ベル未設定）' : (e>0?'一時停止':'待機中');
+      sub = 'ベルがすべてオフです。下の「ベル設定」で時間を入れてオンにしてください';
     } else {
       main = allDone ? '+' + fmt(e-end) : fmt(Math.ceil((end-e)/1000)*1000);
     }
@@ -472,8 +483,14 @@ body.fs .settings,body.fs header h1{display:none}
   /* ---------- events ---------- */
   $('startBtn').addEventListener('click',toggle);
   $('resetBtn').addEventListener('click',reset);
-  $('bellBtn').addEventListener('click',()=>ring(1));
-  document.querySelectorAll('.manual button').forEach(b=>b.addEventListener('click',()=>ring(+b.dataset.n)));
+  // 押した直後に結果を返す（ボタンが一時的に「鳴らしました」になる）
+  const ack = (btn, label) => {
+    const sp = btn.querySelector('span') || btn, old = sp.dataset.t || sp.textContent;
+    sp.dataset.t = old; sp.textContent = label; btn.classList.add('done');
+    clearTimeout(btn._t); btn._t = setTimeout(()=>{ sp.textContent = old; btn.classList.remove('done'); }, 900);
+  };
+  $('bellBtn').addEventListener('click',()=>{ ring(1); ack($('bellBtn'),'鳴らしました'); });
+  document.querySelectorAll('.manual button').forEach(b=>b.addEventListener('click',()=>{ ring(+b.dataset.n); ack(b,'♪'); }));
   $('vol').value = vol;
   $('vol').addEventListener('input',e=>{ vol=+e.target.value; if (master) master.gain.value=vol; save(); });
   $('vib').checked = vib;
@@ -486,6 +503,7 @@ body.fs .settings,body.fs header h1{display:none}
     if (!notif) npStop(); else if (running) npStart();
   });
   $('fsBtn').addEventListener('click',()=>{
+    setTimeout(()=>{ $('fsBtn').querySelector('span').textContent = document.fullscreenElement ? '全画面を終了' : '全画面'; }, 250);
     try{
       if (!document.fullscreenElement){ document.documentElement.requestFullscreen(); }
       else document.exitFullscreen();

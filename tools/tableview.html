@@ -5,62 +5,121 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>表ビューア CSV・Markdown → TeX・Typst（オフライン）</title>
 <style>
-  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --ok:#1f8a4c; --err:#c0392b; --zebra:#faf9f7; --hl:#fff4c2; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --ok:#4cc27e; --err:#ff7b6b; --zebra:#26262c; --hl:#4a4320; } }
+  :root {
+    --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --on-accent:#fff;
+    --ok:#1f8a4c; --err:#c0392b; --zebra:#faf9f7; --hl:#fff4c2;
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+    --r-sm:8px; --r:12px; --r-lg:14px; --tap:44px; --dur:180ms; --ease:cubic-bezier(.2,.7,.3,1);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --on-accent:#10131c; --ok:#4cc27e; --err:#ff7b6b; --zebra:#26262c; --hl:#4a4320; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
-  main { max-width:1100px; margin:0 auto; padding:32px 20px 60px; }
-  h1 { font-size:26px; margin:0 0 4px; letter-spacing:.02em; }
-  h2 { font-size:14px; color:var(--sub); font-weight:600; margin:24px 2px 8px; letter-spacing:.04em; }
+  main { max-width:1100px; margin:0 auto; padding:var(--s6) 20px 60px; }
+  h1 { font-size:26px; margin:0 0 var(--s1); letter-spacing:.02em; }
+  h2 { font-size:14px; color:var(--sub); font-weight:600; margin:var(--s5) 2px var(--s2); letter-spacing:.04em; }
   .ver { margin:-2px 0 6px; font-size:12px; color:var(--sub); }
   .lead { color:var(--sub); margin:0 0 20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
-  #drop { border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:18px; text-align:center; transition:.15s; cursor:pointer; }
+  .i { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; }
+  .i.sm { width:16px; height:16px; }
+  button, select, input, textarea, [tabindex] { transition:background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+  :focus { outline:none; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); padding:var(--s4); }
+  #drop { border:2px dashed var(--line); border-radius:var(--r-lg); background:var(--card); padding:var(--s5) var(--s4); text-align:center; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:var(--s1); }
+  #drop:hover { border-color:color-mix(in srgb, var(--accent) 45%, var(--line)); }
   #drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
-  #drop strong { display:block; font-size:16px; }
+  #drop .i { width:28px; height:28px; color:var(--accent); }
+  #drop strong { font-size:16px; }
   #drop span { color:var(--sub); font-size:13px; }
-  textarea { width:100%; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); padding:10px; font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; resize:vertical; }
-  #src { min-height:110px; margin-top:10px; }
-  .row { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-top:10px; font-size:13.5px; }
-  .row label { display:inline-flex; gap:5px; align-items:center; }
-  select, input[type=text], input[type=search] { font:inherit; font-size:13.5px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); }
-  .btn { display:inline-block; padding:7px 14px; border-radius:9px; background:var(--accent); color:#fff; font-weight:600; border:0; font-size:13.5px; cursor:pointer; font-family:inherit; }
-  .btn.sub { background:transparent; color:var(--accent); border:1px solid var(--line); }
+  textarea { width:100%; border:1px solid var(--line); border-radius:var(--r); background:var(--bg); color:var(--ink); padding:var(--s3); font:13px/1.5 var(--mono); resize:vertical; }
+  textarea:focus-visible { outline-offset:0; }
+  #src { min-height:110px; margin-top:var(--s3); }
+  .row { display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); align-items:center; margin-top:var(--s3); font-size:13.5px; }
+  .row label { display:inline-flex; gap:6px; align-items:center; min-height:var(--tap); }
+  input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); margin:0; }
+  select, input[type=text], input[type=search] { font:inherit; font-size:14px; min-height:40px; padding:0 var(--s3); border:1px solid var(--line); border-radius:var(--r-sm); background:var(--card); color:var(--ink); }
+  select:hover, input[type=text]:hover, input[type=search]:hover { border-color:color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--s2); min-height:var(--tap); padding:0 18px; border-radius:var(--r); background:var(--accent); color:var(--on-accent); font-weight:600; border:1px solid transparent; font-size:14px; cursor:pointer; font-family:inherit; }
+  .btn:hover { background:color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+  .btn:active { transform:translateY(1px); }
+  .btn.sub { background:var(--card); color:var(--ink); border-color:var(--line); font-weight:500; }
+  .btn.sub .i { color:var(--accent); }
+  .btn.sub:hover { border-color:color-mix(in srgb, var(--accent) 45%, var(--line)); background:color-mix(in srgb, var(--accent) 5%, var(--card)); }
+  .btn.done { background:var(--ok); }
+  .btn.sub.done { background:var(--card); color:var(--ok); border-color:var(--ok); }
+  .btn.sub.done .i { color:var(--ok); }
   .btn:disabled { opacity:.45; cursor:default; }
   .msg { font-size:13px; color:var(--sub); }
+  .msg.ok { color:var(--ok); }
   .msg.err { color:var(--err); }
-  .tabs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
-  .tabs button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:4px 12px; font:inherit; font-size:13px; cursor:pointer; }
+  .empty { margin-top:var(--s5); border:1px solid var(--line); border-radius:var(--r-lg); background:var(--card); padding:var(--s6) var(--s5); text-align:center; color:var(--sub); }
+  .empty .i { width:32px; height:32px; color:var(--sub); opacity:.7; }
+  .empty strong { display:block; color:var(--ink); font-size:16px; margin:var(--s2) 0 var(--s1); }
+  .empty p { margin:0 0 var(--s4); font-size:14px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:var(--s2); margin:0 0 var(--s3); }
+  .tabs button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; min-height:36px; padding:0 14px; font:inherit; font-size:13.5px; cursor:pointer; }
+  .tabs button:hover { border-color:color-mix(in srgb, var(--accent) 45%, var(--line)); }
   .tabs button.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, var(--card)); color:var(--accent); font-weight:600; }
-  .tw { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .tw { overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:var(--r); background:var(--card); }
   table { border-collapse:separate; border-spacing:0; font-size:14px; min-width:100%; }
-  th, td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:5px 10px; white-space:pre-wrap; vertical-align:top; max-width:32em; }
+  th, td { border-bottom:1px solid var(--line); border-right:1px solid var(--line); padding:6px 10px; white-space:pre-wrap; vertical-align:top; max-width:32em; }
   th { position:sticky; top:0; z-index:2; background:color-mix(in srgb, var(--accent) 7%, var(--card)); font-weight:600; text-align:left; }
   tbody tr:nth-child(even) td { background:var(--zebra); }
+  tbody tr:hover td { background:color-mix(in srgb, var(--accent) 5%, var(--card)); }
   td.rn, th.rn { position:sticky; left:0; z-index:1; background:var(--card); color:var(--sub); font-size:12px; text-align:right; user-select:none; min-width:3em; }
   th.rn { z-index:3; }
   td[contenteditable]:focus, .lab[contenteditable]:focus { outline:2px solid var(--accent); outline-offset:-2px; background:var(--hl); }
   .al-l { text-align:left; } .al-c { text-align:center; } .al-r { text-align:right; font-variant-numeric:tabular-nums; }
-  .hd { display:flex; align-items:flex-start; gap:4px; }
-  .lab { flex:1; min-width:2em; }
-  .hb { border:1px solid var(--line); background:var(--card); color:var(--sub); border-radius:6px; font-size:11px; line-height:1; padding:3px 5px; cursor:pointer; flex:none; font-family:ui-monospace,monospace; }
-  .hb.on { color:var(--accent); border-color:var(--accent); }
-  mark { background:var(--hl); color:inherit; border-radius:2px; }
-  .otabs { display:flex; gap:0; border-bottom:1px solid var(--line); margin-bottom:10px; flex-wrap:wrap; }
-  .otabs button { border:0; background:none; color:var(--sub); padding:7px 14px; font:inherit; font-weight:600; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  .hd { display:flex; align-items:center; gap:2px; }
+  .lab { flex:1; min-width:2em; padding:2px 0; }
+  .hb { position:relative; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border:1px solid transparent; background:transparent; color:var(--sub); border-radius:var(--r-sm); cursor:pointer; flex:none; padding:0; }
+  .hb::after { content:""; position:absolute; inset:-8px -2px; }  /* 押せる範囲を広げる */
+  .hb:hover { background:var(--card); border-color:var(--line); color:var(--ink); }
+  .hb.on { color:var(--accent); }
+  .hb:focus-visible { outline-offset:0; }
+  .otabs { display:flex; gap:0; border-bottom:1px solid var(--line); margin-bottom:var(--s3); flex-wrap:wrap; }
+  .otabs button { border:0; background:none; color:var(--sub); min-height:var(--tap); padding:0 var(--s4); font:inherit; font-weight:600; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; border-radius:var(--r-sm) var(--r-sm) 0 0; }
+  .otabs button:hover { color:var(--ink); }
   .otabs button.on { color:var(--accent); border-bottom-color:var(--accent); }
+  .otabs button:focus-visible { outline-offset:-2px; }
   #out { min-height:220px; }
   .hide { display:none !important; }
-  .note { font-size:12.5px; color:var(--sub); margin-top:6px; }
+  .note { font-size:12.5px; color:var(--sub); margin-top:var(--s2); display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
+  .note span { display:inline-flex; align-items:center; gap:3px; }
+  .fade { animation:fade var(--dur) var(--ease); }
+  @keyframes fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition:none !important; animation:none !important; }
+    .btn:active { transform:none; }
+  }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="i-asc" viewBox="0 0 24 24"><path d="M12 19V5M7 10l5-5 5 5"/></symbol>
+  <symbol id="i-desc" viewBox="0 0 24 24"><path d="M12 5v14M7 14l5 5 5-5"/></symbol>
+  <symbol id="i-al-l" viewBox="0 0 24 24"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></symbol>
+  <symbol id="i-al-c" viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
+  <symbol id="i-al-r" viewBox="0 0 24 24"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M5 8h13M14.5 4.5 18 8l-3.5 3.5M19 16H6M9.5 12.5 6 16l3.5 3.5"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></symbol>
+  <symbol id="i-sample" viewBox="0 0 24 24"><path d="M7 3.5h7l4.5 4.5v10.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z"/><path d="M13.5 3.5V8h5M8.5 13h7M8.5 16.5h5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+</svg>
 <main>
   <h1>表ビューア</h1>
-  <p class="ver">CSV / TSV / Markdown → 表表示・TeX・Typst 変換　v1.1</p>
+  <p class="ver">CSV / TSV / Markdown → 表表示・TeX・Typst 変換　v1.2</p>
   <p class="lead">ファイルを開くか、テキストを貼り付けると表として表示します。セルは直接編集でき、TeX・Typst・Markdown・CSV に書き出せます。処理はすべてこのページ内で行い、外部へは送信しません。</p>
 
-  <div id="drop" tabindex="0">
+  <div id="drop" tabindex="0" role="button" aria-label="ファイルを選択">
+    <svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>
     <strong>ここにファイルをドロップ（またはクリックして選択）</strong>
     <span>.csv .tsv .txt .md・空白区切りに対応・複数可・Shift_JIS の CSV も自動判別</span>
     <input type="file" id="file" accept=".csv,.tsv,.txt,.md,.markdown,text/*" multiple hidden>
@@ -74,28 +133,34 @@
     <label>文字コード <select id="enc">
       <option value="auto">自動</option><option value="utf-8">UTF-8</option><option value="shift_jis">Shift_JIS</option><option value="euc-jp">EUC-JP</option><option value="utf-16le">UTF-16LE</option>
     </select></label>
-    <button class="btn sub" id="sample">サンプル</button>
-    <span class="msg" id="msg"></span>
+    <button class="btn sub" id="sample"><svg class="i" aria-hidden="true"><use href="#i-sample"/></svg>サンプルを表示</button>
+    <span class="msg" id="msg" role="status" aria-live="polite"></span>
+  </div>
+
+  <div id="empty" class="empty">
+    <svg class="i" aria-hidden="true"><use href="#i-table"/></svg>
+    <strong>まだ表がありません</strong>
+    <p>上の枠に CSV・TSV・Markdown のファイルをドロップするか、入力欄に表を貼り付けてください。<br>どんな表示になるかは「サンプルを表示」で確かめられます。</p>
   </div>
 
   <div id="viewer" class="hide">
     <h2>表</h2>
     <div class="tabs" id="tabs"></div>
     <div class="row" style="margin:0 0 10px">
-      <input type="search" id="filter" placeholder="絞り込み検索">
+      <input type="search" id="filter" placeholder="絞り込み検索" aria-label="絞り込み検索">
       <label><input type="checkbox" id="hdr"> 1行目を見出しにする</label>
-      <button class="btn sub" id="transpose">行列を入れ替え</button>
-      <button class="btn sub" id="resetSort">並び替え解除</button>
+      <button class="btn sub" id="transpose"><svg class="i" aria-hidden="true"><use href="#i-swap"/></svg>行列を入れ替え</button>
+      <button class="btn sub" id="resetSort" disabled><svg class="i" aria-hidden="true"><use href="#i-reset"/></svg>並び替えを解除</button>
       <span class="msg" id="info"></span>
     </div>
     <div class="tw"><table id="tbl"></table></div>
-    <div class="note">見出しをクリックで編集、▲▼で並び替え、L/C/R で列の揃え。セルはクリックで編集できます。</div>
+    <div class="note"><span>見出し・セルはクリックで編集</span><span><svg class="i sm" aria-hidden="true"><use href="#i-sort"/></svg> 並び替え</span><span><svg class="i sm" aria-hidden="true"><use href="#i-al-l"/></svg><svg class="i sm" aria-hidden="true"><use href="#i-al-c"/></svg><svg class="i sm" aria-hidden="true"><use href="#i-al-r"/></svg> 列の揃え（左・中央・右）</span></div>
     <div id="more" class="row hide"><button class="btn sub" id="showAll">すべての行を表示</button></div>
 
     <h2>書き出し</h2>
     <div class="card">
-      <div class="otabs" id="otabs">
-        <button data-f="tex" class="on">TeX</button><button data-f="typ">Typst</button><button data-f="md">Markdown</button><button data-f="csv">CSV</button><button data-f="tsv">TSV（Excel貼付）</button>
+      <div class="otabs" id="otabs" role="tablist" aria-label="書き出し形式">
+        <button role="tab" data-f="tex" class="on" aria-selected="true">TeX</button><button role="tab" data-f="typ" aria-selected="false">Typst</button><button role="tab" data-f="md" aria-selected="false">Markdown</button><button role="tab" data-f="csv" aria-selected="false">CSV</button><button role="tab" data-f="tsv" aria-selected="false">TSV（Excel貼付）</button>
       </div>
       <div class="row" id="optsDoc" style="margin-top:0">
         <label>罫線 <select id="rule"><option value="three">三線（booktabs）</option><option value="grid">格子</option><option value="none">なし</option></select></label>
@@ -111,11 +176,11 @@
       <div class="row hide" id="optsCsv" style="margin-top:0">
         <label><input type="checkbox" id="bom" checked> ダウンロード時に BOM を付ける（Excel で文字化けしない）</label>
       </div>
-      <textarea id="out" readonly style="margin-top:10px"></textarea>
+      <textarea id="out" readonly style="margin-top:10px" aria-label="書き出し結果"></textarea>
       <div class="row">
-        <button class="btn" id="copy">コピー</button>
-        <button class="btn sub" id="dl">ダウンロード</button>
-        <span class="msg" id="omsg"></span>
+        <button class="btn" id="copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>TeX をコピー</span></button>
+        <button class="btn sub" id="dl"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg><span>.tex で保存</span></button>
+        <span class="msg" id="omsg" role="status" aria-live="polite"></span>
       </div>
       <div class="note">絞り込み・並び替えの結果どおりに書き出します。</div>
     </div>
@@ -306,12 +371,14 @@ async function loadFiles(files) {
 }
 function setTables(tabs, label) {
   S.tables = tabs; S.cur = 0; S.sort = { c: -1, d: 1 }; S.filter = ''; $('#filter').value = '';
-  if (!tabs.length) { $('#viewer').classList.add('hide'); setMsg(label ? '表が見つかりませんでした' : '', !!label); return; }
-  setMsg(`${label ? label + '：' : ''}${tabs.length} 個の表を読み込みました`);
-  $('#viewer').classList.remove('hide');
+  if (!tabs.length) { $('#viewer').classList.add('hide'); $('#empty').classList.remove('hide'); setMsg(label ? '表が見つかりませんでした。形式の選択を変えると読めることがあります' : '', !!label); return; }
+  setMsg(`${label ? label + '：' : ''}${tabs.length} 個の表を読み込みました`, false, true);
+  const v = $('#viewer'), wasHidden = v.classList.contains('hide');
+  $('#empty').classList.add('hide'); v.classList.remove('hide');
+  if (wasHidden) { v.classList.remove('fade'); void v.offsetWidth; v.classList.add('fade'); }
   renderAll();
 }
-function setMsg(s, err) { const m = $('#msg'); m.textContent = s; m.className = 'msg' + (err ? ' err' : ''); }
+function setMsg(s, err, ok) { const m = $('#msg'); m.textContent = s; m.className = 'msg' + (err ? ' err' : ok ? ' ok' : ''); }
 
 /* ---------- 表示 ---------- */
 function cmp(a, b) {
@@ -353,9 +420,13 @@ function renderTable() {
     if (t.hasHeader) { lab.textContent = t.data[0][j]; editable(lab); lab.oninput = () => { t.data[0][j] = cellText(lab); schedOut(); }; }
     else { lab.textContent = colName(j); lab.style.color = 'var(--sub)'; }
     const sb = document.createElement('button'); sb.className = 'hb' + (S.sort.c === j ? ' on' : '');
-    sb.textContent = S.sort.c === j ? (S.sort.d > 0 ? '▲' : '▼') : '⇅'; sb.title = '並び替え';
+    const st = S.sort.c === j ? (S.sort.d > 0 ? 'asc' : 'desc') : 'sort';
+    sb.innerHTML = icon(st); sb.title = st === 'asc' ? '昇順（押すと降順）' : st === 'desc' ? '降順（押すと解除）' : '並び替え';
+    sb.setAttribute('aria-label', sb.title);
+    th.setAttribute('aria-sort', st === 'asc' ? 'ascending' : st === 'desc' ? 'descending' : 'none');
     sb.onclick = () => { if (S.sort.c === j) { if (S.sort.d > 0) S.sort.d = -1; else S.sort = { c: -1, d: 1 }; } else S.sort = { c: j, d: 1 }; renderTable(); updOut(); };
-    const ab = document.createElement('button'); ab.className = 'hb'; ab.textContent = t.align[j].toUpperCase(); ab.title = '揃え（左・中央・右）';
+    const ab = document.createElement('button'); ab.className = 'hb'; ab.innerHTML = icon('al-' + t.align[j]);
+    ab.title = `揃え：${{ l: '左', c: '中央', r: '右' }[t.align[j]]}（押すと切り替え）`; ab.setAttribute('aria-label', ab.title);
     ab.onclick = () => { t.align[j] = { l: 'c', c: 'r', r: 'l' }[t.align[j]]; renderTable(); updOut(); };
     hd.append(lab, sb, ab); th.appendChild(hd); hr.appendChild(th);
   }
@@ -373,7 +444,9 @@ function renderTable() {
   const total = t.data.length - (t.hasHeader ? 1 : 0);
   $('#info').textContent = `${total} 行 × ${n} 列` + (rows.length !== total ? `（該当 ${rows.length} 行）` : '');
   $('#hdr').checked = t.hasHeader;
+  $('#resetSort').disabled = S.sort.c < 0;
 }
+function icon(n, c = 'i sm') { return `<svg class="${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`; }
 function renderAll() { renderTabs(); renderTable(); updOut(); }
 
 /* ---------- インライン記法 ---------- */
@@ -502,13 +575,25 @@ function updOut() {
   $('#optsCsv').classList.toggle('hide', f !== 'csv');
   document.querySelectorAll('.texonly').forEach(e => e.classList.toggle('hide', f !== 'tex'));
   $('#floatLab').textContent = f === 'tex' ? 'table 環境で囲む' : 'figure で囲む';
-  $('#omsg').textContent = '';
+  const nm = { tex: 'TeX', typ: 'Typst', md: 'Markdown', csv: 'CSV', tsv: 'TSV' }[f];
+  if (!$('#copy').classList.contains('done')) $('#copy span').textContent = `${nm} をコピー`;
+  if (!$('#dl').classList.contains('done')) $('#dl span').textContent = `.${f} で保存`;
+}
+const doneTimers = {};
+function flash(btn, text, ic) {
+  const sp = btn.querySelector('span'), use = btn.querySelector('use');
+  if (!btn.dataset.orig) btn.dataset.orig = use.getAttribute('href');
+  clearTimeout(doneTimers[btn.id]);
+  btn.classList.add('done'); use.setAttribute('href', '#i-check'); sp.textContent = text;
+  doneTimers[btn.id] = setTimeout(() => { btn.classList.remove('done'); use.setAttribute('href', btn.dataset.orig); updOut(); }, 1600);
 }
 async function copyOut() {
   const v = $('#out').value;
+  let ok = true;
   try { await navigator.clipboard.writeText(v); }
-  catch (e) { const ta = $('#out'); ta.select(); document.execCommand('copy'); }
-  $('#omsg').textContent = 'コピーしました';
+  catch (e) { const ta = $('#out'); ta.select(); ok = document.execCommand('copy'); }
+  if (ok) { flash($('#copy'), 'コピーしました'); $('#omsg').textContent = ''; }
+  else { $('#omsg').textContent = 'コピーできませんでした。結果欄を選択して手動でコピーしてください'; $('#omsg').className = 'msg err'; }
 }
 function download() {
   const ext = { tex: 'tex', typ: 'typ', md: 'md', csv: 'csv', tsv: 'tsv' }[S.of];
@@ -518,6 +603,7 @@ function download() {
   a.href = URL.createObjectURL(new Blob([v], { type: 'text/plain;charset=utf-8' }));
   a.download = (T().name || 'table').replace(/[\\/:*?"<>|]/g, '_') + '.' + ext;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  flash($('#dl'), '保存しました');
 }
 
 /* ---------- イベント ---------- */
@@ -546,9 +632,20 @@ $('#resetSort').onclick = () => { S.sort = { c: -1, d: 1 }; renderTable(); updOu
 $('#showAll').onclick = () => { S.limit = Infinity; renderTable(); };
 $('#otabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  document.querySelectorAll('#otabs button').forEach(x => x.classList.toggle('on', x === b));
-  S.of = b.dataset.f; updOut();
+  selectOut(b);
 };
+function selectOut(b) {
+  document.querySelectorAll('#otabs button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; });
+  S.of = b.dataset.f; $('#omsg').textContent = ''; updOut();
+}
+$('#otabs').onkeydown = e => {
+  const bs = [...document.querySelectorAll('#otabs button')], i = bs.indexOf(document.activeElement);
+  if (i < 0) return;
+  let k = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : null;
+  if (k === null) return;
+  e.preventDefault(); k = (k + bs.length) % bs.length; bs[k].focus(); selectOut(bs[k]);
+};
+document.querySelectorAll('#otabs button').forEach((x, i) => x.tabIndex = i ? -1 : 0);
 ['#rule', '#booktabs', '#bold', '#inline', '#float'].forEach(s => $(s).onchange = updOut);
 ['#cap', '#lbl'].forEach(s => $(s).oninput = schedOut);
 $('#copy').onclick = copyOut;

@@ -6,142 +6,212 @@
 <title>学術文体チェッカー</title>
 <style>
   :root{
-    --bg:#f6f5f1; --card:#fff; --ink:#1f2328; --sub:#6a6f76; --line:#e3e1da;
-    --accent:#2f5d8a; --good:#2e7d4f; --mid:#b7791f; --bad:#b3412e;
-    --c-colloq:#e8a33d; --c-end:#3d7fd6; --c-subj:#8a5cc9; --c-warn:#d4513a; --c-punc:#2a9d8f;
+    /* 色 */
+    --bg:#f6f5f1; --card:#fff; --ink:#1f2328; --sub:#62676e; --line:#e3e1da; --soft:#efede7;
+    --accent:#2f5d8a; --accent-ink:#fff; --focus:#2f5d8a;
+    --good:#2e7d4f; --mid:#a86d12; --bad:#b3412e;
+    --c-colloq:#d98f1f; --c-end:#3d7fd6; --c-subj:#8a5cc9; --c-warn:#d4513a; --c-punc:#2a9d8f;
+    --toast-bg:#2a2c30; --toast-ink:#fff; --shadow:0 -6px 24px rgba(0,0,0,.14);
+    /* 余白・角丸・動き */
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px;
+    --r-s:6px; --r-m:10px; --r-l:14px; --r-pill:999px;
+    --tap:44px; --dur:180ms; --ease:cubic-bezier(.2,.7,.3,1);
   }
   @media (prefers-color-scheme: dark){
-    :root{ --bg:#17181a; --card:#212327; --ink:#e8e6e1; --sub:#9a9ea5; --line:#33363b; --accent:#7fb0e0; }
+    :root{
+      --bg:#17181a; --card:#212327; --ink:#e8e6e1; --sub:#a0a4ab; --line:#34373c; --soft:#2a2d32;
+      --accent:#7fb0e0; --accent-ink:#0f1a26; --focus:#9cc4ea;
+      --good:#5cbf86; --mid:#e0a84a; --bad:#e57a66;
+      --toast-bg:#e8e6e1; --toast-ink:#17181a; --shadow:0 -6px 24px rgba(0,0,0,.5);
+    }
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{transition:none !important;animation:none !important}
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;line-height:1.7}
-  .wrap{max-width:860px;margin:0 auto;padding:16px 14px 120px}
-  h1{font-size:1.25rem;margin:4px 0 2px}
-  .lead{color:var(--sub);font-size:.85rem;margin:0 0 14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
-  textarea{width:100%;min-height:180px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;background:var(--bg);color:var(--ink)}
-  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-  button{font:inherit;font-size:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 12px;cursor:pointer}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  button:disabled{opacity:.45;cursor:default}
-  .meta{color:var(--sub);font-size:.8rem;margin-left:auto;align-self:center}
-  .scorebox{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-  .ring{width:110px;height:110px;flex:none}
-  .ring text{font-family:inherit}
+  .wrap{max-width:860px;margin:0 auto;padding:var(--s4) var(--s3) 140px}
+  h1{font-size:1.3rem;margin:var(--s1) 0 2px;letter-spacing:.02em}
+  .lead{color:var(--sub);font-size:.85rem;margin:0 0 var(--s4)}
+  h2{font-size:1rem;margin:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--s4);margin-bottom:var(--s4)}
+  .cardhead{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
+  .cardhead .spacer{flex:1}
+  label.fld{display:block;font-size:.85rem;font-weight:700;margin-bottom:var(--s2)}
+  textarea{width:100%;min-height:190px;resize:vertical;border:1px solid var(--line);border-radius:var(--r-m);padding:var(--s3);font:inherit;background:var(--bg);color:var(--ink);transition:border-color var(--dur) var(--ease)}
+  textarea:focus{border-color:var(--accent)}
+  :focus{outline:none}
+  :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+  /* ボタン */
+  .btns{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3);align-items:center}
+  button,select{font:inherit}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--tap);padding:0 var(--s3);font-size:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:var(--r-m);cursor:pointer;transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease),transform var(--dur) var(--ease)}
+  .btn:hover:not(:disabled){background:var(--soft)}
+  .btn:active:not(:disabled){transform:scale(.97)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+  .btn.primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--sub)}
+  .btn.done{border-color:var(--good);color:var(--good)}
+  .btn:disabled{opacity:.45;cursor:default}
+  .ico{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .meta{color:var(--sub);font-size:.8rem;margin-left:auto}
+
+  /* 文字数 */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:var(--s2);margin-top:var(--s3)}
+  .stat{background:var(--soft);border-radius:var(--r-m);padding:6px var(--s3)}
+  .stat b{display:block;font-size:1.1rem;font-variant-numeric:tabular-nums}
+  .stat span{font-size:.75rem;color:var(--sub)}
+
+  /* 検索・置換 */
+  details{margin-top:var(--s3);border-top:1px solid var(--line);padding-top:var(--s2)}
+  summary{cursor:pointer;font-size:.9rem;font-weight:700;min-height:var(--tap);display:flex;align-items:center;gap:6px;list-style:none;border-radius:var(--r-s)}
+  summary::-webkit-details-marker{display:none}
+  summary .chev{transition:transform var(--dur) var(--ease)}
+  details[open] summary .chev{transform:rotate(90deg)}
+  .rep{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2);margin-top:var(--s1)}
+  .rep input{width:100%;min-height:var(--tap);font:inherit;font-size:.9rem;padding:0 var(--s3);border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg);color:var(--ink)}
+  .rep input:focus{border-color:var(--accent)}
+  .opts{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;font-size:.85rem;color:var(--sub);margin-top:var(--s2)}
+  .opts label{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);cursor:pointer}
+  .opts input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+  @media (max-width:480px){.rep{grid-template-columns:1fr}}
+
+  /* 採点 */
+  .scorebox{display:flex;align-items:center;gap:var(--s4);flex-wrap:wrap}
+  .ring{width:108px;height:108px;flex:none}
+  .ring circle.arc{transition:stroke-dasharray var(--dur) var(--ease),stroke var(--dur) var(--ease)}
   .verdict{font-size:1.15rem;font-weight:700}
   .vsub{color:var(--sub);font-size:.85rem}
-  .items{margin-top:12px}
-  .item{padding:8px 0;border-top:1px solid var(--line)}
+  .items{margin-top:var(--s3)}
+  .item{padding:var(--s2) 0;border-top:1px solid var(--line)}
   .item:first-child{border-top:none}
-  .ihead{display:flex;justify-content:space-between;font-size:.9rem}
-  .bar{height:7px;background:var(--line);border-radius:4px;overflow:hidden;margin:5px 0 3px}
-  .bar>i{display:block;height:100%;border-radius:4px}
+  .ihead{display:flex;justify-content:space-between;font-size:.9rem;font-variant-numeric:tabular-nums}
+  .bar{height:7px;background:var(--soft);border-radius:var(--r-pill);overflow:hidden;margin:5px 0 3px}
+  .bar>i{display:block;height:100%;border-radius:var(--r-pill);transition:width var(--dur) var(--ease)}
   .tip{color:var(--sub);font-size:.8rem}
-  h2{font-size:1rem;margin:0 0 8px}
-  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.78rem;color:var(--sub);margin-bottom:8px}
-  .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px;background:var(--c)}
-  .marked{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:8px;padding:12px;font-size:.95rem;line-height:2}
-  mark{background:color-mix(in srgb,var(--c) 22%,transparent);border-bottom:2px solid var(--c);color:inherit;border-radius:2px;cursor:pointer;padding:0 1px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s2)}
+  .chip{font-size:.78rem;background:var(--soft);border-radius:var(--r-pill);padding:2px 10px}
+  .disc{font-size:.75rem;color:var(--sub);margin-top:var(--s3);border-top:1px solid var(--line);padding-top:var(--s2)}
+
+  /* 添削 */
+  .pstyle{font-size:.85rem;color:var(--sub);display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
+  .pstyle select{min-height:var(--tap);font-size:.88rem;padding:0 var(--s2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg);color:var(--ink)}
+  .legend{display:flex;flex-wrap:wrap;gap:var(--s3);font-size:.78rem;color:var(--sub);margin-bottom:var(--s2)}
+  .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px;background:var(--c)}
+  .marked{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:var(--r-m);padding:var(--s3);font-size:.95rem;line-height:2.1}
+  mark{background:color-mix(in srgb,var(--c) 22%,transparent);border-bottom:2px solid var(--c);color:inherit;border-radius:3px;cursor:pointer;padding:2px 1px;transition:background-color var(--dur) var(--ease)}
+  mark:hover{background:color-mix(in srgb,var(--c) 34%,transparent)}
   mark.colloq{--c:var(--c-colloq)} mark.end{--c:var(--c-end)} mark.subj{--c:var(--c-subj)} mark.warn{--c:var(--c-warn)} mark.punc{--c:var(--c-punc)}
-  .pstyle{font-size:.82rem;color:var(--sub);display:flex;align-items:center;gap:6px;margin-bottom:8px}
-  .pstyle select{font:inherit;font-size:.85rem;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-  mark.active{outline:2px solid var(--c)}
-  .empty{color:var(--sub);font-size:.9rem}
-  .sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 24px rgba(0,0,0,.15);padding:14px 16px 20px;transform:translateY(110%);transition:transform .2s;z-index:10}
-  .sheet.open{transform:none}
+  mark.active{outline:2px solid var(--c);outline-offset:1px}
+  .empty{display:flex;gap:var(--s2);align-items:flex-start;color:var(--sub);font-size:.9rem;white-space:normal}
+  .empty .ico{margin-top:4px}
+  .note{font-size:.75rem;color:var(--sub);margin-top:var(--s2)}
+
+  /* 候補シート */
+  .sheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);border-radius:var(--r-l) var(--r-l) 0 0;box-shadow:var(--shadow);padding:var(--s4) var(--s4) var(--s5);transform:translateY(110%);transition:transform var(--dur) var(--ease);z-index:10;visibility:hidden}
+  .sheet.open{transform:none;visibility:visible}
   .sheet .inner{max-width:860px;margin:0 auto}
+  .sheet .top{display:flex;align-items:center;gap:var(--s2)}
   .sheet .orig{font-weight:700;font-size:1.05rem}
-  .sheet .msg{color:var(--sub);font-size:.85rem;margin:2px 0 10px}
-  .sheet .cat{font-size:.75rem;padding:1px 8px;border-radius:10px;color:#fff;background:var(--c);margin-right:6px;vertical-align:2px}
-  .sugs{display:flex;flex-wrap:wrap;gap:8px}
-  .sugs button.s{border-color:var(--accent);color:var(--accent)}
-  .note{font-size:.75rem;color:var(--sub);margin-top:8px}
-  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;padding:6px 14px;border-radius:16px;font-size:.85rem;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
-  .toast.show{opacity:.92}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}
-  .stat{background:var(--bg);border-radius:8px;padding:6px 10px}
-  .stat b{display:block;font-size:1.1rem}
-  .stat span{font-size:.75rem;color:var(--sub)}
-  details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
-  summary{cursor:pointer;font-size:.9rem;font-weight:700}
-  .rep{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-  .rep input[type=text]{width:100%;font:inherit;font-size:.9rem;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-  .opts{display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:.82rem;color:var(--sub);margin-top:8px}
-  @media (max-width:480px){.rep{grid-template-columns:1fr}}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-  .chip{font-size:.78rem;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:2px 9px}
-  .disc{font-size:.75rem;color:var(--sub);margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+  .sheet .msg{color:var(--sub);font-size:.85rem;margin:2px 0 var(--s3)}
+  .sheet .cat{font-size:.75rem;padding:2px 10px;border-radius:var(--r-pill);color:#fff;background:var(--c)}
+  .sheet .x{margin-left:auto;width:var(--tap);padding:0}
+  .sugs{display:flex;flex-wrap:wrap;gap:var(--s2)}
+  .sugs .btn.s{border-color:var(--accent);color:var(--accent)}
+
+  .toast{position:fixed;left:50%;bottom:var(--s5);transform:translate(-50%,8px);background:var(--toast-bg);color:var(--toast-ink);padding:8px 16px;border-radius:var(--r-pill);font-size:.85rem;opacity:0;transition:opacity var(--dur) var(--ease),transform var(--dur) var(--ease);pointer-events:none;z-index:20;display:flex;align-items:center;gap:6px}
+  .toast{width:max-content;max-width:calc(100% - 32px);text-align:center}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .sheet.open ~ .toast{bottom:150px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
 <body>
+<!-- アイコン（24pxグリッド・線幅2で統一） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-sample" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/></symbol>
+  <symbol id="i-clear" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M9 7V4h6v3"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20 15 9"/><path d="M14 4v2M18 6l-1.5 1.5M20 10h-2M18 14l-1.5-1.5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+</svg>
+
 <div class="wrap">
   <h1>学術文体チェッカー</h1>
-  <p class="lead">文章が学術的な書き方になっているかを採点し、言い換えの候補を出します。ブラウザ内だけで処理するので、オフラインで使え、文章は外部に送信されません。</p>
+  <p class="lead">文章が学術的な書き方になっているかを採点し、言い換えの候補を出します。処理はすべてこのページの中で行うため、ネットにつながっていなくても使え、文章が外部に送られることはありません。</p>
 
-  <div class="card">
-    <textarea id="src" placeholder="ここに文章を貼り付けてください"></textarea>
+  <section class="card" aria-labelledby="h-src">
+    <label class="fld" id="h-src" for="src">本文</label>
+    <textarea id="src" placeholder="ここに文章を貼り付けてください。入力すると自動で採点します。"></textarea>
     <div class="btns">
-      <button id="sample">サンプルを入れる</button>
-      <button id="undo" disabled>元に戻す</button>
-      <button id="copy">本文をコピー</button>
-      <button id="clear">クリア</button>
-      <span class="meta" id="meta"></span>
+      <button class="btn" id="sample"><svg class="ico"><use href="#i-sample"/></svg>サンプルを入れる</button>
+      <button class="btn" id="undo" disabled><svg class="ico"><use href="#i-undo"/></svg>元に戻す</button>
+      <button class="btn" id="copy"><svg class="ico"><use href="#i-copy"/></svg><span>本文をコピー</span></button>
+      <button class="btn ghost" id="clear"><svg class="ico"><use href="#i-clear"/></svg>クリア</button>
+      <span class="meta" id="meta" aria-live="polite"></span>
     </div>
     <div class="stats" id="stats"></div>
     <details id="repBox">
-      <summary>検索・置換</summary>
+      <summary><svg class="ico chev"><use href="#i-chev"/></svg>検索・置換</summary>
       <div class="rep">
-        <input type="text" id="fFind" placeholder="検索する文字">
-        <input type="text" id="fRep" placeholder="置換後の文字（空欄なら削除）">
+        <input type="text" id="fFind" placeholder="検索する文字" aria-label="検索する文字">
+        <input type="text" id="fRep" placeholder="置換後の文字（空欄なら削除）" aria-label="置換後の文字">
       </div>
       <div class="opts">
         <label><input type="checkbox" id="fRegex"> 正規表現</label>
         <label><input type="checkbox" id="fCase"> 大文字・小文字を区別</label>
-        <span id="fCount"></span>
-        <button class="primary" id="fGo" style="margin-left:auto" disabled>すべて置換</button>
+        <span id="fCount" aria-live="polite"></span>
+        <button class="btn" id="fGo" style="margin-left:auto" disabled><svg class="ico"><use href="#i-swap"/></svg>すべて置換</button>
       </div>
     </details>
-  </div>
+  </section>
 
-  <div class="card" id="scoreCard">
+  <section class="card" aria-label="学術度">
     <div class="scorebox">
-      <svg class="ring" viewBox="0 0 120 120">
-        <circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="12"/>
-        <circle id="arc" cx="60" cy="60" r="50" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 314.16" transform="rotate(-90 60 60)"/>
-        <text id="num" x="60" y="68" text-anchor="middle" font-size="30" font-weight="700" fill="currentColor">–</text>
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="var(--soft)" stroke-width="12"/>
+        <circle class="arc" id="arc" cx="60" cy="60" r="50" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 314.16" transform="rotate(-90 60 60)"/>
+        <text id="num" x="60" y="70" text-anchor="middle" font-size="30" font-weight="700" fill="currentColor">–</text>
       </svg>
-      <div>
-        <div class="verdict" id="verdict">文章を入力してください</div>
-        <div class="vsub" id="vsub">20文字以上で採点します（入力すると自動で更新）</div>
+      <div aria-live="polite">
+        <div class="verdict" id="verdict">学術度</div>
+        <div class="vsub" id="vsub">本文に20文字以上入れると、100点満点で採点します。</div>
       </div>
     </div>
     <div class="items" id="items"></div>
-  </div>
+  </section>
 
-  <div class="card" id="aiCard">
+  <section class="card" aria-label="AIっぽさ">
     <div class="scorebox">
-      <svg class="ring" viewBox="0 0 120 120">
-        <circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="12"/>
-        <circle id="aiArc" cx="60" cy="60" r="50" fill="none" stroke="var(--c-subj)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 314.16" transform="rotate(-90 60 60)"/>
-        <text id="aiNum" x="60" y="68" text-anchor="middle" font-size="26" font-weight="700" fill="currentColor">–</text>
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="var(--soft)" stroke-width="12"/>
+        <circle class="arc" id="aiArc" cx="60" cy="60" r="50" fill="none" stroke="var(--c-subj)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 314.16" transform="rotate(-90 60 60)"/>
+        <text id="aiNum" x="60" y="69" text-anchor="middle" font-size="26" font-weight="700" fill="currentColor">–</text>
       </svg>
-      <div>
+      <div aria-live="polite">
         <div class="verdict" id="aiVerdict">AIっぽさ</div>
-        <div class="vsub" id="aiSub">AIが書いた文章によくある特徴の多さ（目安）</div>
+        <div class="vsub" id="aiSub">AIが書いた文章によくある特徴の多さを、目安として％で示します。</div>
       </div>
     </div>
     <div class="items" id="aiItems"></div>
     <div class="chips" id="aiChips"></div>
     <div class="disc">これはAIが書いたかどうかの判定ではありません。AIの文章によく出る言い回しや書き方の多さを数えた目安です。人が書いた整った文章でも高く出ることがあり、逆にAIの文章でも低く出ることがあります。他人の文章を評価する根拠には使わないでください。</div>
-  </div>
+  </section>
 
-  <div class="card">
-    <div class="btns" style="margin:0 0 8px">
-      <h2 style="margin:0;align-self:center">添削</h2>
-      <button class="primary" id="applyAll" style="margin-left:auto" disabled>候補をすべて適用</button>
-      <button id="copy2">修正後の文章をコピー</button>
+  <section class="card" aria-labelledby="h-fix">
+    <div class="cardhead">
+      <h2 id="h-fix">添削</h2>
+      <span class="spacer"></span>
+      <button class="btn primary" id="applyAll" disabled><svg class="ico"><use href="#i-wand"/></svg><span>候補をすべて適用</span></button>
+      <button class="btn" id="copy2"><svg class="ico"><use href="#i-copy"/></svg><span>修正後の文章をコピー</span></button>
     </div>
-    <div class="pstyle">句読点：
+    <div class="pstyle"><label for="pStyle">句読点</label>
       <select id="pStyle">
         <option value="">そのまま（チェックしない）</option>
         <option value="，．">「，」「．」に統一</option>
@@ -156,17 +226,18 @@
       <span style="--c:var(--c-warn)">記号など</span>
       <span style="--c:var(--c-punc)">句読点</span>
     </div>
-    <div class="marked" id="marked"><span class="empty">ここに指摘箇所が表示されます。色の付いた箇所をタップすると言い換え候補が出ます。</span></div>
-    <div class="note">言い換え候補は辞書による機械的な置き換えです。適用後は前後のつながりを確認してください。</div>
-  </div>
+    <div class="marked" id="marked"></div>
+    <div class="note">言い換え候補は辞書による機械的な置き換えです。適用したあとは前後のつながりを確認してください。色の付いた箇所は Tab キーで移動し、Enter で候補を開けます。</div>
+  </section>
 </div>
 
-<div class="sheet" id="sheet"><div class="inner">
-  <div><span class="cat" id="sCat"></span><span class="orig" id="sOrig"></span></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="false" aria-labelledby="sOrig"><div class="inner">
+  <div class="top"><span class="cat" id="sCat"></span><span class="orig" id="sOrig"></span>
+    <button class="btn ghost x" id="sClose" aria-label="閉じる"><svg class="ico"><use href="#i-close"/></svg></button></div>
   <div class="msg" id="sMsg"></div>
   <div class="sugs" id="sSugs"></div>
 </div></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (() => {
@@ -264,7 +335,7 @@ const NUM = /[0-9０-９]+(?:[.．][0-9０-９]+)?\s*(?:%|％|件|人|名|倍|�
 
 const $ = id => document.getElementById(id);
 const src = $('src');
-let issues = [], history = [], activeIdx = -1;
+let issues = [], history = [], activeIdx = -1, lastMark = null;
 
 // ---- 動詞の活用（ます形 → 普通体） ----
 const I2U={き:'く',ぎ:'ぐ',し:'す',ち:'つ',り:'る',い:'う',び:'ぶ',み:'む',に:'ぬ'};
@@ -275,7 +346,6 @@ const PARTICLE='をがはもとにでへやの、。「」（）() \n';
 const ICHIDAN_I=['起き','生き','過ぎ','落ち','借り','降り','浴び','延び','伸び','尽き','飽き','足り','満ち','試み','用い','強い','老い','報い','着','似','煮','居','見'];
 const isKanji = c => /[一-龠々〆ヵヶァ-ヴー]/.test(c || '');
 function forms(kind, head, c1){
-  // head: c1より前（置換範囲外）。c1: 語幹の最後の1文字。返り値は c1 以降の置換文字列
   if (kind === 'ichi') return {ta:c1+'た', dic:c1+'る', nai:c1+'ない', nakatta:c1+'なかった'};
   if (kind === 'suru') return {ta:'した', dic:'する', nai:'しない', nakatta:'しなかった'};
   if (kind === 'kuru') return {ta:'きた', dic:'くる', nai:'こない', nakatta:'こなかった'};
@@ -296,8 +366,7 @@ function conj(m, text, idx, form){
     else if (ICHIDAN_I.some(w => (c2+c1).endsWith(w) || c1 === w)) kinds = ['ichi'];
     else kinds = isKanji(c2) && c1 !== 'に' ? ['godan','ichi'] : ['godan'];
   } else return [];
-  const out = [...new Set(kinds.map(k => forms(k, c2, c1)[form]))];
-  return out;
+  return [...new Set(kinds.map(k => forms(k, c2, c1)[form]))];
 }
 
 let pStyle = '';
@@ -367,29 +436,22 @@ function score(text, iss){
   const kr = kanji / Math.max(1, kanji + kana);
 
   const items = [];
-  // 1. 文末
   let s1 = 25 * (1 - polite / n) - bangs * 3;
   items.push({name:'文末（である調）', max:25, v:clamp(s1,0,25),
     tip: polite ? `${sents.length}文中${polite}文がです・ます調です` : (bangs ? '感嘆符があります' : 'である調で統一されています')});
-  // 2. 口語表現
   const s2 = 20 * clamp(1 - (colloq / n) * 1.5, 0, 1);
   items.push({name:'口語表現の少なさ', max:20, v:s2, tip: colloq ? `口語表現・記号が${colloq}か所あります` : '口語表現は見つかりませんでした'});
-  // 3. 主観
   const s3 = 10 * clamp(1 - (subj / n) * 2, 0, 1);
   items.push({name:'客観性', max:10, v:s3, tip: subj ? `「思う」「私は」などの主観表現が${subj}か所あります` : '主観的な表現は少なめです'});
-  // 4. 学術語彙
   const s4 = 15 * clamp((acad / n) / 0.5, 0, 1);
   items.push({name:'学術的な語彙・接続', max:15, v:s4, tip: `「したがって」「分析」「示唆」などが${acad}語（1文あたり0.5語で満点）`});
-  // 5. 根拠
   const s5 = 15 * clamp(((cites * 2 + nums) / n) / 0.3, 0, 1);
   items.push({name:'根拠・出典', max:15, v:s5, tip: `出典表記${cites}件・数値${nums}件` + (cites ? '' : '（例：[1] や（山田, 2020））')});
-  // 6. 文の長さ
   let s6 = 10;
   if (avgLen < 35) s6 = 10 * clamp((avgLen - 10) / 25, 0, 1);
   else if (avgLen > 90) s6 = 10 * clamp((160 - avgLen) / 70, 0, 1);
   s6 = Math.max(0, s6 - longOnes * 1.5);
   items.push({name:'文の長さ', max:10, v:s6, tip: `平均${Math.round(avgLen)}文字（35〜90文字が目安）` + (longOnes ? `／120文字超の文が${longOnes}つ` : '')});
-  // 7. 漢字比率
   let s7 = 5;
   if (kr < 0.28) s7 = 5 * clamp((kr - 0.12) / 0.16, 0, 1);
   else if (kr > 0.5) s7 = 5 * clamp((0.7 - kr) / 0.2, 0, 1);
@@ -400,25 +462,36 @@ function score(text, iss){
 }
 
 function esc(s){ return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-
 function colorFor(r){ return r >= .8 ? 'var(--good)' : r >= .5 ? 'var(--mid)' : 'var(--bad)'; }
+const icon = id => `<svg class="ico" aria-hidden="true"><use href="#${id}"/></svg>`;
+const emptyMsg = msg => `<span class="empty">${icon('i-info')}<span>${msg}</span></span>`;
+
+function itemsHTML(list, colorFn){
+  return list.map(it => {
+    const ratio = it.v / it.max;
+    return `<div class="item"><div class="ihead"><span>${it.name}</span><span>${it.v.toFixed(1).replace(/\.0$/,'')} / ${it.max}</span></div>
+      <div class="bar"><i style="width:${ratio*100}%;background:${colorFn(ratio)}"></i></div>
+      <div class="tip">${esc(it.tip)}</div></div>`;
+  }).join('');
+}
 
 function render(){
   const text = src.value;
-  closeSheet();
+  closeSheet(false);
   countStats(); updateFind();
   const chars = text.replace(/\s/g,'').length;
   if (chars < 20) {
     issues = [];
     $('num').textContent = '–';
     $('arc').setAttribute('stroke-dasharray', '0 314.16');
-    $('verdict').textContent = '文章を入力してください';
-    $('vsub').textContent = '20文字以上で採点します（入力すると自動で更新）';
+    $('verdict').textContent = '学術度';
+    $('vsub').textContent = chars ? `あと${20 - chars}文字入れると採点を始めます。` : '本文に20文字以上入れると、100点満点で採点します。';
     $('items').innerHTML = '';
-    $('marked').innerHTML = '<span class="empty">ここに指摘箇所が表示されます。色の付いた箇所をタップすると言い換え候補が出ます。</span>';
+    $('marked').innerHTML = emptyMsg(chars ? '文章をもう少し入れてください。20文字を超えると、直したほうがよい箇所に色が付きます。' : 'まず上の「本文」に文章を貼り付けてください。試すだけなら「サンプルを入れる」を押すと、直したほうがよい箇所に色が付きます。');
     $('applyAll').disabled = true;
+    $('applyAll').querySelector('span').textContent = '候補をすべて適用';
     renderAI(text, false);
-    $('meta').textContent = chars ? `${chars}文字` : '';
+    $('meta').textContent = '';
     return;
   }
   issues = findIssues(text);
@@ -431,23 +504,18 @@ function render(){
   arc.setAttribute('stroke', colorFor(r.total/100));
   const [v, sub] = r.total >= 80 ? ['学術的な文体です', '論文・レポートとして違和感の少ない書き方です']
     : r.total >= 60 ? ['おおむね学術的です', '細かな口語表現や根拠の補強で改善できます']
-    : r.total >= 40 ? ['口語と学術の中間です', '文末と口語表現の見直しから始めるのがおすすめです']
-    : ['口語的な文体です', 'です・ます調や話し言葉が多く含まれています'];
+    : r.total >= 40 ? ['口語と学術の中間です', '下の「添削」で、文末と口語表現から直すのがおすすめです']
+    : ['口語的な文体です', '下の「添削」の「候補をすべて適用」から始めてみてください'];
   $('verdict').textContent = v; $('vsub').textContent = sub;
-  $('items').innerHTML = r.items.map(it => {
-    const ratio = it.v / it.max;
-    return `<div class="item"><div class="ihead"><span>${it.name}</span><span>${it.v.toFixed(1).replace(/\.0$/,'')} / ${it.max}</span></div>
-      <div class="bar"><i style="width:${ratio*100}%;background:${colorFor(ratio)}"></i></div>
-      <div class="tip">${esc(it.tip)}</div></div>`;
-  }).join('');
+  $('items').innerHTML = itemsHTML(r.items, colorFor);
 
   if (!issues.length) {
-    $('marked').innerHTML = esc(text) + '\n\n<span class="empty">指摘箇所は見つかりませんでした。</span>';
+    $('marked').innerHTML = esc(text) + '\n\n' + emptyMsg('直したほうがよい箇所は見つかりませんでした。「修正後の文章をコピー」でそのまま使えます。');
   } else {
     let html = '', pos = 0;
     issues.forEach((it, i) => {
       html += esc(text.slice(pos, it.s));
-      html += `<mark class="${it.cat}" data-i="${i}">${esc(it.text)}</mark>`;
+      html += `<mark class="${it.cat}" data-i="${i}" tabindex="0" role="button" aria-label="${CAT[it.cat].name}：${esc(it.text)}">${esc(it.text)}</mark>`;
       pos = it.e;
     });
     html += esc(text.slice(pos));
@@ -455,7 +523,7 @@ function render(){
   }
   const fixable = issues.filter(i => i.sugg.length).length;
   $('applyAll').disabled = !fixable;
-  $('applyAll').textContent = fixable ? `候補をすべて適用（${fixable}件）` : '候補をすべて適用';
+  $('applyAll').querySelector('span').textContent = fixable ? `候補をすべて適用（${fixable}件）` : '候補をすべて適用';
 }
 
 function pushHistory(){ history.push(src.value); if (history.length > 50) history.shift(); $('undo').disabled = false; }
@@ -467,38 +535,49 @@ function applyAt(i, rep){
   rep = fixPunc(rep);
   src.value = t.slice(0, it.s) + rep + t.slice(it.e);
   render();
-  toast(rep ? `「${it.text}」→「${rep}」` : `「${it.text}」を削除`);
+  toast(rep ? `「${it.text}」→「${rep}」` : `「${it.text}」を削除しました`);
+  const next = document.querySelector(`#marked mark[data-i="${i}"]`) || document.querySelector('#marked mark');
+  if (next) next.focus({preventScroll:true});
 }
 
-$('marked').addEventListener('click', e => {
-  const mk = e.target.closest('mark'); if (!mk) return;
+function openSheet(mk){
   const i = +mk.dataset.i, it = issues[i];
   document.querySelectorAll('mark.active').forEach(x => x.classList.remove('active'));
-  mk.classList.add('active'); activeIdx = i;
+  mk.classList.add('active'); activeIdx = i; lastMark = mk;
   $('sCat').textContent = CAT[it.cat].name;
   $('sCat').style.setProperty('--c', CAT[it.cat].color);
   $('sOrig').textContent = `「${it.text}」`;
   $('sMsg').textContent = it.msg;
   const box = $('sSugs'); box.innerHTML = '';
   it.sugg.forEach(s => {
-    const b = document.createElement('button'); b.className = 's';
-    b.textContent = s === '' ? '（削除する）' : `→ ${fixPunc(s)}`;
+    const b = document.createElement('button'); b.className = 'btn s';
+    b.textContent = s === '' ? 'この語を削除' : `「${fixPunc(s)}」にする`;
     b.onclick = () => applyAt(i, s);
     box.appendChild(b);
   });
   if (!it.sugg.length) {
     const p = document.createElement('span'); p.className = 'tip';
-    p.textContent = '自動の候補はありません。本文を直接書き換えてください。';
+    p.textContent = '自動の候補はありません。上の「本文」で直接書き換えてください。';
     box.appendChild(p);
   }
-  const c = document.createElement('button'); c.textContent = '閉じる'; c.onclick = closeSheet; box.appendChild(c);
   $('sheet').classList.add('open');
+  (box.querySelector('button') || $('sClose')).focus({preventScroll:true});
+}
+
+$('marked').addEventListener('click', e => { const mk = e.target.closest('mark'); if (mk) openSheet(mk); });
+$('marked').addEventListener('keydown', e => {
+  const mk = e.target.closest('mark'); if (!mk) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSheet(mk); }
 });
 
-function closeSheet(){
+function closeSheet(restore){
+  const wasOpen = $('sheet').classList.contains('open');
   $('sheet').classList.remove('open'); activeIdx = -1;
   document.querySelectorAll('mark.active').forEach(x => x.classList.remove('active'));
+  if (restore && wasOpen && lastMark && document.body.contains(lastMark)) lastMark.focus({preventScroll:true});
 }
+$('sClose').onclick = () => closeSheet(true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(true); });
 
 $('applyAll').onclick = () => {
   const fix = issues.filter(i => i.sugg.length).sort((a,b) => b.s - a.s);
@@ -507,26 +586,44 @@ $('applyAll').onclick = () => {
   let t = src.value;
   fix.forEach(it => { t = t.slice(0, it.s) + fixPunc(it.sugg[0]) + t.slice(it.e); });
   src.value = t; render();
-  toast(`${fix.length}件を置き換えました`);
+  toast(`${fix.length}件を置き換えました。元に戻すこともできます`);
 };
 
 $('undo').onclick = () => {
   if (!history.length) return;
   src.value = history.pop(); render();
   $('undo').disabled = !history.length;
+  toast('1つ前の状態に戻しました');
 };
 
-$('clear').onclick = () => { if (src.value) pushHistory(); src.value = ''; render(); };
+$('clear').onclick = () => {
+  if (!src.value) return;
+  pushHistory(); src.value = ''; render(); src.focus();
+  toast('本文を消しました。「元に戻す」で復元できます');
+};
 
-async function copyText(){
-  if (!src.value) { toast('コピーする文章がありません'); return; }
+// コピー：押したボタン自体が一時的に「コピーしました」に変わる
+const btnTimers = new WeakMap();
+function flashButton(btn, label){
+  const span = btn.querySelector('span'), use = btn.querySelector('use');
+  if (!btn.dataset.label) btn.dataset.label = span.textContent;
+  span.textContent = label; use.setAttribute('href', '#i-check'); btn.classList.add('done');
+  clearTimeout(btnTimers.get(btn));
+  btnTimers.set(btn, setTimeout(() => {
+    span.textContent = btn.dataset.label; use.setAttribute('href', '#i-copy'); btn.classList.remove('done');
+  }, 1600));
+}
+async function copyText(e){
+  const btn = e.currentTarget;
+  if (!src.value) { toast('コピーする文章がありません。先に本文を入れてください'); return; }
+  let ok = true;
   try { await navigator.clipboard.writeText(src.value); }
   catch {
     const ta = document.createElement('textarea'); ta.value = src.value;
     ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta);
-    ta.select(); document.execCommand('copy'); ta.remove();
+    ta.select(); ok = document.execCommand('copy'); ta.remove();
   }
-  toast('コピーしました');
+  if (ok) flashButton(btn, 'コピーしました'); else toast('コピーできませんでした。本文を選択して手動でコピーしてください');
 }
 $('copy').onclick = copyText;
 $('copy2').onclick = copyText;
@@ -535,8 +632,8 @@ $('sample').onclick = () => {
   if (src.value) pushHistory();
   src.value = 'SNSの利用時間と睡眠の関係について調べてみました。結果はすごく面白くて、やっぱりスマホをいっぱい使う人ほど寝る時間が遅いみたいです！なので、寝る前はちょっとスマホを控えた方がいいと思います。\n\nでも、全然関係ない人もいたので、一概には言えないと思う。私は今後もっと色んなデータを集めて調べてみたいです。';
   render();
+  toast('サンプルを入れました。色の付いた箇所を押すと候補が出ます');
 };
-
 
 const AI_PHRASES = [
   ['と言えるでしょう', /と言える(でしょう|だろう)/g],
@@ -605,20 +702,16 @@ function aiScore(text){
 function renderAI(text, ok){
   if (!ok) {
     $('aiNum').textContent = '–'; $('aiArc').setAttribute('stroke-dasharray','0 314.16');
-    $('aiVerdict').textContent = 'AIっぽさ'; $('aiSub').textContent = 'AIが書いた文章によくある特徴の多さ（目安）';
+    $('aiVerdict').textContent = 'AIっぽさ';
+    $('aiSub').textContent = '本文に20文字以上入れると、AIの文章によくある特徴の多さを％で示します。';
     $('aiItems').innerHTML = ''; $('aiChips').innerHTML = ''; return;
   }
   const r = aiScore(text);
   $('aiNum').textContent = r.total + '%';
   $('aiArc').setAttribute('stroke-dasharray', `${(r.total/100)*314.16} 314.16`);
   $('aiVerdict').textContent = 'AIっぽさ ' + (r.total >= 60 ? '高め' : r.total >= 30 ? '中くらい' : '低め');
-  $('aiSub').textContent = 'AIが書いた文章によくある特徴の多さ（目安）';
-  $('aiItems').innerHTML = r.items.map(it => {
-    const ratio = it.v / it.max;
-    return `<div class="item"><div class="ihead"><span>${it.name}</span><span>${it.v.toFixed(1).replace(/\.0$/,'')} / ${it.max}</span></div>
-      <div class="bar"><i style="width:${ratio*100}%;background:var(--c-subj)"></i></div>
-      <div class="tip">${esc(it.tip)}</div></div>`;
-  }).join('');
+  $('aiSub').textContent = r.found.length ? '多く出ている言い回しを下に並べています。言い換えると下がります。' : 'AIの文章によくある言い回しは見つかりませんでした。';
+  $('aiItems').innerHTML = itemsHTML(r.items, () => 'var(--c-subj)');
   $('aiChips').innerHTML = r.found.sort((a,b)=>b[1]-a[1]).map(([k,c]) => `<span class="chip">${esc(k)} ×${c}</span>`).join('');
 }
 
@@ -657,14 +750,16 @@ function findRegex(){
 
 function updateFind(){
   const re = findRegex();
-  if (!re) { $('fCount').textContent = ''; $('fGo').disabled = true; return; }
+  if (!re) { $('fCount').textContent = '検索する文字を入れると件数が出ます'; $('fGo').disabled = true; return; }
   if (re === 'err') { $('fCount').textContent = '正規表現が正しくありません'; $('fGo').disabled = true; return; }
   const n = (src.value.match(re) || []).filter(m => m.length).length;
-  $('fCount').textContent = `${n}件見つかりました`;
+  $('fCount').textContent = n ? `${n}件見つかりました` : '見つかりませんでした';
   $('fGo').disabled = !n;
 }
 
 ['fFind','fRep','fRegex','fCase'].forEach(id => $(id).addEventListener('input', updateFind));
+$('fFind').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('fGo').disabled) $('fGo').click(); });
+$('fRep').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('fGo').disabled) $('fGo').click(); });
 $('fGo').onclick = () => {
   const re = findRegex(); if (!re || re === 'err') return;
   const n = (src.value.match(re) || []).length;
@@ -682,7 +777,7 @@ let timer;
 src.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 300); });
 
 let tt;
-function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1600); }
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
 
 render();
 })();

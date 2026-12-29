@@ -5,136 +5,173 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF 入力枠・文字・ページの編集（オフライン）</title>
 <style>
-  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --ok:#1f8a4c; --err:#c0392b; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --ok:#4cc27e; --err:#ff7b6b; } }
+  :root { color-scheme:light dark;
+    --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#64646a; --line:#dfdcd5; --accent:#2f5bd3; --onacc:#fff; --ok:#1a7a42; --err:#b93426; --warn:#d99a1c;
+    --r1:8px; --r2:12px; --r3:16px; --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --tap:40px; --t:.16s ease; --shadow:0 6px 24px rgba(0,0,0,.16);
+    --mark:#2f5bd3; /* marks on the PDF page, which is always white */ }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a6a6ae; --line:#3a3a42; --accent:#8ba4ff; --onacc:#12152a; --ok:#4cc27e; --err:#ff8677; --shadow:0 6px 24px rgba(0,0,0,.5); } }
+  @media (pointer: coarse) { :root { --tap:44px; } }
   * { box-sizing:border-box; } [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
-  main { max-width:1240px; margin:0 auto; padding:28px 20px 60px; }
-  h1 { font-size:26px; margin:0 0 4px; } .ver { margin:-2px 0 6px; font-size:12px; color:var(--sub); } .lead { color:var(--sub); margin:0 0 18px; }
-  .jswarn { border:2px solid var(--err); border-radius:12px; padding:14px 16px; margin-bottom:20px; }
-  #drop { border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:20px; text-align:center; cursor:pointer; }
-  #drop.over { border-color:var(--accent); } #drop strong { display:block; font-size:16px; }
-  .btn { display:inline-block; margin-top:10px; padding:9px 18px; border-radius:9px; background:var(--accent); color:#fff; font:600 14px/1.5 inherit; font-family:inherit; border:0; cursor:pointer; text-decoration:none; }
-  @media (prefers-color-scheme: dark) { .btn { color:#101118; } }
-  .btn:disabled, button:disabled { opacity:.4; cursor:default; }
-  #msg { margin:10px 2px; color:var(--sub); } .err { color:var(--err) !important; } .ok { color:var(--ok) !important; }
-  #notes div { border-left:4px solid #d99a1c; background:var(--card); padding:8px 12px; margin:8px 0; font-size:13.5px; } #notes .block { border-color:var(--err); }
-  .bar { position:sticky; top:0; z-index:20; display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; background:var(--bg); padding:10px 0; font-size:13.5px; }
-  .g { display:flex; gap:4px; align-items:center; }
-  .b { font:inherit; min-height:36px; min-width:36px; padding:4px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
-  .b.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; } @media (prefers-color-scheme: dark) { .b.on { color:#101118; } }
-  .b.del { color:var(--err); }
-  #pgNo { min-width:4em; text-align:center; }
-  .cols { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:18px; align-items:start; }
-  #wrap { overflow:auto; border:1px solid var(--line); background:var(--card); max-height:calc(100vh - 80px); min-height:300px; }
+  main { max-width:1280px; margin:0 auto; padding:var(--s5) 20px 72px; }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .i { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+  h1 { font-size:26px; line-height:1.35; margin:0 0 4px; letter-spacing:.02em; } .ver { margin:0 0 6px; font-size:12px; color:var(--sub); } .lead { color:var(--sub); margin:0 0 20px; max-width:46em; }
+  .jswarn { border:2px solid var(--err); border-radius:var(--r2); padding:14px 16px; margin-bottom:20px; }
+  .err { color:var(--err) !important; } .ok { color:var(--ok) !important; } .hint { color:var(--sub); font-size:13px; }
+  /* buttons */
+  .b, .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:var(--tap); min-width:var(--tap); padding:4px 12px; border-radius:var(--r1); border:1px solid var(--line); background:var(--card); color:var(--ink); font:inherit; font-size:14px; line-height:1.35; cursor:pointer; text-decoration:none; transition:background-color var(--t), border-color var(--t), color var(--t), transform var(--t); }
+  .b:hover:not(:disabled) { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 7%, var(--card)); } .b:active:not(:disabled), .btn:active:not(:disabled) { transform:scale(.97); }
+  .btn { border-color:transparent; background:var(--accent); color:var(--onacc); font-weight:600; padding:4px 18px; } .btn:hover:not(:disabled) { background:color-mix(in srgb, var(--accent) 88%, var(--ink)); } .btn.done, .btn.done:hover:not(:disabled) { background:var(--ok); }
+  .b.on { background:var(--accent); border-color:var(--accent); color:var(--onacc); font-weight:600; } .b.del { color:var(--err); } .b.del:hover:not(:disabled) { border-color:var(--err); background:color-mix(in srgb, var(--err) 8%, var(--card)); }
+  .b:disabled, .btn:disabled { opacity:.42; cursor:default; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:var(--r1); background:var(--card); padding:2px; gap:2px; } .seg .b { flex:1 1 auto; border-color:transparent; background:none; min-height:calc(var(--tap) - 4px); border-radius:6px; } .seg .b.on { background:var(--accent); } .seg .b:hover:not(.on):not(:disabled) { background:color-mix(in srgb, var(--accent) 9%, transparent); }
+  /* start */
+  #drop { border:2px dashed color-mix(in srgb, var(--sub) 45%, var(--line)); border-radius:var(--r3); background:var(--card); padding:40px 20px; text-align:center; cursor:pointer; transition:border-color var(--t), background-color var(--t); } #drop:hover, #drop.over { border-color:var(--accent); } #drop.over { background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  #drop strong { display:block; font-size:18px; margin-bottom:2px; } #drop .btn { margin-top:16px; min-height:44px; font-size:15px; } #drop > .i { width:40px; height:40px; color:var(--accent); stroke-width:1.25; }
+  .can { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--s3); list-style:none; margin:var(--s4) 0 0; padding:0; } .can li { background:var(--card); border:1px solid var(--line); border-radius:var(--r2); padding:14px 16px; font-size:13.5px; color:var(--sub); } .can b { display:flex; gap:8px; align-items:center; color:var(--ink); font-size:15px; margin-bottom:2px; } .can .i { color:var(--accent); }
+  #msg { margin:10px 2px; color:var(--sub); } #msg:empty { display:none; }
+  body:has(#work:not([hidden])) { --open:1; } body:has(#work:not([hidden])) :is(.lead, #drop, .can) { display:none; } body:has(#work:not([hidden])) h1 { font-size:16px; display:inline; margin-right:10px; } body:has(#work:not([hidden])) .ver { display:inline-block; margin:0; } body:has(#work:not([hidden])) main { padding-top:12px; }
+  body:has(#work:not([hidden])):has(#drop.over)::after { content:'ここに PDF をドロップして開く'; position:fixed; inset:12px; z-index:60; display:grid; place-items:center; border:3px dashed var(--accent); border-radius:var(--r3); background:color-mix(in srgb, var(--card) 88%, transparent); font-size:20px; font-weight:700; pointer-events:none; }
+  /* top bar */
+  .top { position:sticky; top:0; z-index:30; display:flex; flex-wrap:wrap; gap:var(--s2) var(--s3); align-items:center; background:var(--bg); padding:10px 0; border-bottom:1px solid var(--line); margin-bottom:var(--s3); }
+  .top .name { display:flex; gap:var(--s2); flex:1 1 200px; min-width:0; } #outName { flex:1; min-width:0; } .modes { order:0; } .fin { display:flex; gap:var(--s2); }
+  .top .seg .b { padding:4px 12px; white-space:nowrap; } #save { min-width:132px; white-space:nowrap; }
+  .sumrow { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; min-height:28px; margin-bottom:var(--s2); font-size:13px; color:var(--sub); } #fname { color:var(--ink); overflow-wrap:anywhere; } #out .b { min-height:32px; font-size:13px; }
+  #notes div, #white { border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:var(--r1); background:var(--card); padding:9px 12px; margin:var(--s2) 0; font-size:13.5px; } #notes .block { border-left-color:var(--err); } #white { font-weight:600; white-space:pre-line; }
+  /* result messages float, so the page under the pointer never jumps */
+  #status { position:fixed; z-index:50; left:50%; bottom:max(20px, env(safe-area-inset-bottom)); transform:translate(-50%, 12px); width:max-content; max-width:min(620px, calc(100vw - 24px)); padding:11px 16px; border-radius:var(--r2); border:1px solid var(--line); border-left:4px solid var(--accent); background:var(--card); box-shadow:var(--shadow); font-size:14px; font-weight:600; white-space:pre-line; opacity:0; pointer-events:none; transition:opacity var(--t), transform var(--t); } #status.show { opacity:1; transform:translate(-50%, 0); } #status.ok { border-left-color:var(--ok); } #status.err { border-left-color:var(--err); }
+  #pgMsg { display:none; }
+  /* page + settings */
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) 336px; gap:var(--s4); align-items:start; }
+  .sheet { background:var(--card); border:1px solid var(--line); border-radius:var(--r2); overflow:hidden; }
+  .bar { display:flex; flex-wrap:wrap; gap:var(--s2) 18px; align-items:center; padding:var(--s2) 10px; border-bottom:1px solid var(--line); font-size:14px; } .g { display:flex; gap:var(--s1); align-items:center; }
+  .bar .b { padding:4px 10px; } #pgNo { min-width:3.8em; text-align:center; font-variant-numeric:tabular-nums; } #zoomL { min-width:4.2em; }
+  #wrap { overflow:auto; background:color-mix(in srgb, var(--ink) 5%, var(--bg)); max-height:calc(100vh - 150px); min-height:300px; }
+  #panel { position:sticky; top:74px; background:var(--card); border:1px solid var(--line); border-radius:var(--r2); padding:var(--s4); font-size:14px; max-height:calc(100vh - 90px); overflow:auto; }
+  #pTitle, .ph { font-weight:700; font-size:16px; overflow-wrap:anywhere; } #pSub { color:var(--sub); font-size:13px; }
+  .soft { background:var(--bg); border-radius:var(--r1); padding:10px 12px; margin:var(--s3) 0; } .soft > b { font-size:13px; } #pOrig div { display:flex; gap:var(--s2); } #pOrig div span:first-child { flex:none; width:4.6em; color:var(--sub); }
+  .r { display:block; margin:14px 0; } .r > span { display:block; font-size:13px; color:var(--sub); margin-bottom:4px; } .r > .b, .soft > .b { margin-top:6px; } .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  select, textarea, input[type=text], input[type=number] { font:inherit; font-size:16px; min-height:var(--tap); padding:4px 10px; border-radius:var(--r1); border:1px solid color-mix(in srgb, var(--sub) 45%, var(--line)); background:var(--bg); color:var(--ink); max-width:100%; transition:border-color var(--t); } :is(select, textarea, input):hover { border-color:var(--accent); }
+  textarea { width:100%; resize:vertical; line-height:1.5; padding-top:7px; } #pPick, #pFont, #pName, #pBw, #pMark, #lFont, #szWhere { width:100%; } #pSize { width:5.2em; } #delR { min-width:0; }
+  .ck { display:flex; gap:var(--s2); align-items:center; min-height:var(--tap); cursor:pointer; } input[type=checkbox] { width:20px; height:20px; flex:none; margin:0; accent-color:var(--accent); }
+  #pGeo { display:grid; grid-template-columns:1fr 1fr; gap:var(--s2); margin:14px 0 0; } #pGeo label { font-size:13px; color:var(--sub); } #pGeo input { width:100%; } #pAct { display:flex; gap:var(--s2); margin:var(--s3) 0; } #pAct .b { flex:1; }
+  .steps { list-style:none; counter-reset:s; padding:0; margin:var(--s3) 0 0; } .steps li { counter-increment:s; display:grid; grid-template-columns:26px 1fr; gap:10px; margin:10px 0; font-size:13.5px; } .steps li::before { content:counter(s); width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--accent) 15%, transparent); color:var(--accent); font-weight:700; font-size:13px; }
+  /* on the PDF page */
   #stage { position:relative; width:max-content; user-select:none; -webkit-user-select:none; } #cv { display:block; background:#fff; }
-  #stage.adding { cursor:crosshair; touch-action:none; } #stage.adding .fld { pointer-events:none; }
-  #flds { position:absolute; inset:0; }
-  .fld { position:absolute; background:rgba(60,110,230,.13); outline:1px solid rgba(47,91,211,.7); cursor:move; -webkit-touch-callout:none; }
+  #stage.adding { cursor:crosshair; touch-action:none; } #stage.adding .fld { pointer-events:none; } #flds { position:absolute; inset:0; }
+  .fld { position:absolute; background:rgba(60,110,230,.13); outline:1px solid rgba(47,91,211,.7); cursor:move; -webkit-touch-callout:none; } .fld:hover { background:rgba(60,110,230,.2); }
   .fld.t-etc { background:rgba(120,120,120,.12); outline-color:rgba(100,100,100,.8); }
   .fld.chg { background:rgba(230,150,20,.17); outline-color:#c27a00; } .fld.new { background:rgba(30,150,80,.14); outline-color:#1f8a4c; }
-  .fld.sel { outline:2px solid #2f5bd3; touch-action:none; z-index:2; }
+  .fld.sel { outline:2px solid var(--mark); touch-action:none; z-index:2; }
   .clip { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
   .smp { position:absolute; left:50%; top:50%; display:flex; align-items:center; line-height:1.16; white-space:pre; } .smp span { flex:1; }
   .smp.multi { align-items:flex-start; white-space:pre-wrap; word-break:break-word; } .smp.ghost { opacity:.38; }
-  .h { position:absolute; width:12px; height:12px; background:#fff; border:2px solid #2f5bd3; border-radius:50%; margin:-6px; touch-action:none; }
-  .h::after { content:''; position:absolute; inset:-7px; }
+  .h { position:absolute; width:12px; height:12px; background:#fff; border:2px solid var(--mark); border-radius:50%; margin:-6px; touch-action:none; } .h::after { content:''; position:absolute; inset:-7px; }
   .h.nw,.h.n,.h.ne { top:0; } .h.sw,.h.s,.h.se { bottom:0; } .h.nw,.h.w,.h.sw { left:0; } .h.ne,.h.e,.h.se { right:0; } .h.n,.h.s { left:50%; } .h.e,.h.w { top:50%; }
   .h.nw,.h.se { cursor:nwse-resize; } .h.ne,.h.sw { cursor:nesw-resize; } .h.n,.h.s { cursor:ns-resize; } .h.e,.h.w { cursor:ew-resize; }
-  #band { position:absolute; border:1.5px dashed #2f5bd3; background:rgba(47,91,211,.1); pointer-events:none; z-index:5; }
-  #panel { position:sticky; top:62px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; font-size:14px; max-height:calc(100vh - 80px); overflow:auto; }
-  #pTitle { font-weight:700; font-size:16px; overflow-wrap:anywhere; } #pSub, .hint { color:var(--sub); font-size:13px; }
-  #pOrig { background:var(--bg); border-radius:10px; padding:9px 12px; margin:12px 0; } #pOrig b { font-size:13px; } #pOrig div { display:flex; gap:8px; } #pOrig div span:first-child { flex:none; width:4.6em; color:var(--sub); }
-  .r { display:block; margin:12px 0; } .r > span { display:block; font-size:13px; color:var(--sub); margin-bottom:3px; }
-  textarea { width:100%; resize:vertical; line-height:1.5; } #pPick { width:100%; }
-  select, textarea, input[type=text], input[type=number] { font:inherit; font-size:16px; min-height:38px; padding:4px 8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); max-width:100%; }
-  #pFont, #pName, #pBw, #pMark { width:100%; } #pSize { width:5.2em; } .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-  .ck { display:flex; gap:7px; align-items:center; min-height:32px; } input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); }
-  #ed { position:absolute; z-index:10; margin:0; border:0; border-radius:0; outline:2px solid #2f5bd3; background:#fffdf0; color:#000; resize:none; overflow:hidden; line-height:1.16; min-height:0; max-width:none; user-select:text; -webkit-user-select:text; word-break:break-word; touch-action:auto; }
-  .ln { position:absolute; border:1px dashed rgba(47,91,211,.45); cursor:text; border-radius:2px; } .ln:hover { background:rgba(47,91,211,.12); } .ln.chg { border:1px solid #c27a00; } .ln.sel { border:2px solid #2f5bd3; background:rgba(47,91,211,.1); touch-action:none; }
+  #band { position:absolute; border:1.5px dashed var(--mark); background:rgba(47,91,211,.1); pointer-events:none; z-index:5; }
+  #ed { position:absolute; z-index:10; margin:0; border:0; border-radius:0; outline:2px solid var(--mark); outline-offset:0; background:#fffdf0; color:#000; color-scheme:light; resize:none; overflow:hidden; line-height:1.16; min-height:0; max-width:none; user-select:text; -webkit-user-select:text; word-break:break-word; touch-action:auto; transition:none; }
+  .ln { position:absolute; border:1px dashed rgba(47,91,211,.45); cursor:text; border-radius:2px; } .ln:hover { background:rgba(47,91,211,.12); } .ln.chg { border:1px solid #c27a00; } .ln.sel { border:2px solid var(--mark); background:rgba(47,91,211,.1); touch-action:none; }
   #stage.texting .fld { pointer-events:none; opacity:.35; } #stage.adding .ln { pointer-events:none; }
-  #lRen { background:var(--bg); border-radius:10px; padding:10px 12px; margin:10px 0; } #lFont { width:100%; } #delR { min-width:0; }
-  .pgbar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:13.5px; }
-  #pgGrid { display:flex; flex-wrap:wrap; gap:14px; align-content:flex-start; max-height:calc(100vh - 210px); min-height:300px; overflow:auto; border:1px solid var(--line); background:var(--card); padding:16px; border-radius:10px; }
-  .pg { position:relative; width:166px; padding:6px; border:2px solid transparent; border-radius:8px; cursor:grab; text-align:center; user-select:none; -webkit-user-select:none; } .pg.sel { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  .cells { position:absolute; inset:0; background-image:linear-gradient(to right, transparent calc(100% - 1px), rgba(47,91,211,.45) 0); } .spr { display:block; width:100%; height:100%; }
+  /* all pages */
+  #pgHint { margin:0; padding:var(--s2) 12px; border-bottom:1px solid var(--line); } #pgSel { color:var(--ink); font-weight:600; }
+  #pgGrid { display:flex; flex-wrap:wrap; gap:14px; align-content:flex-start; max-height:calc(100vh - 240px); min-height:300px; overflow:auto; padding:var(--s4); }
+  .pg { position:relative; width:166px; padding:6px; border:2px solid transparent; border-radius:var(--r1); cursor:grab; text-align:center; user-select:none; -webkit-user-select:none; transition:background-color var(--t), border-color var(--t); } .pg:hover { background:color-mix(in srgb, var(--accent) 6%, transparent); } .pg.sel { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 13%, transparent); }
   .pg .th { margin:0 auto; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.25); } .pg canvas { display:block; width:100%; height:100%; pointer-events:none; } .pg .no { font-weight:600; font-size:14px; margin-top:4px; } .pg small { display:block; font-weight:400; font-size:11.5px; color:var(--sub); min-height:1.5em; }
   .pg.before::before, .pg.after::after { content:''; position:absolute; top:0; bottom:0; width:4px; background:var(--accent); border-radius:2px; } .pg.before::before { left:-10px; } .pg.after::after { right:-10px; }
-  .cells { position:absolute; inset:0; background-image:linear-gradient(to right, transparent calc(100% - 1px), rgba(47,91,211,.45) 0); }
-  #white { border:2px solid #d99a1c; border-radius:10px; background:var(--card); padding:9px 12px; margin:8px 0; font-size:14px; font-weight:600; white-space:pre-line; } #status, #pgMsg { white-space:pre-line; }
-  .spr { display:block; width:100%; height:100%; }
-  #pGeo { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0; } #pGeo label { font-size:13px; color:var(--sub); } #pGeo input { width:100%; }
-  #pAct { display:flex; gap:8px; margin:10px 0; } #pAct .b { flex:1; }
-  .box { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 16px; margin-top:18px; }
-  .savebar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; } .savebar .btn { margin:0; } #outName { flex:1 1 220px; min-width:0; }
-  details summary { cursor:pointer; font-weight:600; font-size:14px; } .tw { overflow:auto; max-height:420px; margin-top:8px; }
-  table { border-collapse:collapse; width:100%; font-size:13px; white-space:nowrap; } th, td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); } th { position:sticky; top:0; background:var(--card); }
-  tbody tr { cursor:pointer; } tr.on { background:color-mix(in srgb, var(--accent) 14%, transparent); } tr.del { opacity:.5; } td.c { color:var(--accent); font-weight:600; } td.nm { max-width:240px; overflow:hidden; text-overflow:ellipsis; }
-  dl { display:grid; grid-template-columns:max-content 1fr; gap:3px 16px; font-size:13px; margin:8px 0 0; } dt { color:var(--sub); } dd { margin:0; overflow-wrap:anywhere; }
-  .help ul { padding-left:20px; margin:8px 0 0; font-size:13.5px; color:var(--sub); }
-  @media (max-width:860px) { .pg { width:46%; } #pgGrid { gap:8px; padding:8px; max-height:60vh; } main { padding:18px 12px 40px; } .cols { grid-template-columns:minmax(0,1fr); gap:12px; } #wrap { max-height:58vh; } #panel { position:static; max-height:none; } .bar { gap:6px 8px; position:static; } .h.n,.h.s,.h.e,.h.w { display:none; } .b { padding:4px 9px; } }
+  /* lower boxes */
+  .box { background:var(--card); border:1px solid var(--line); border-radius:var(--r2); padding:4px 16px; margin-top:var(--s3); } .box[open] { padding-bottom:14px; }
+  summary { cursor:pointer; font-weight:600; font-size:14px; min-height:44px; display:flex; align-items:center; gap:var(--s2); list-style:none; } summary::-webkit-details-marker { display:none; } summary::before { content:''; width:7px; height:7px; border:solid var(--sub); border-width:0 2px 2px 0; transform:rotate(-45deg); margin:0 4px; transition:transform var(--t); } details[open] > summary::before { transform:rotate(45deg); }
+  .tw { overflow:auto; max-height:420px; } table { border-collapse:collapse; width:100%; font-size:13px; white-space:nowrap; } th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); } th { position:sticky; top:0; background:var(--card); z-index:1; }
+  tbody tr { cursor:pointer; } tbody tr:hover { background:color-mix(in srgb, var(--accent) 6%, transparent); } tbody tr:focus-visible { outline-offset:-3px; } tr.on { background:color-mix(in srgb, var(--accent) 14%, transparent); } tr.del { opacity:.5; } td.c { color:var(--accent); font-weight:600; } td.nm { max-width:240px; overflow:hidden; text-overflow:ellipsis; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:3px 16px; font-size:13px; margin:4px 0 0; } dt { color:var(--sub); } dd { margin:0; overflow-wrap:anywhere; }
+  .help ul { padding-left:20px; margin:4px 0 0; font-size:13.5px; color:var(--sub); } .help li { margin:4px 0; }
+  @media (max-width:1120px) { .top .modes { order:3; flex:1 1 100%; } #panel { top:126px; max-height:calc(100vh - 140px); } #wrap { max-height:calc(100vh - 200px); } }
+  @media (max-width:860px) {
+    main { padding:18px 12px 96px; } h1 { font-size:22px; } .can { grid-template-columns:1fr; } #drop { padding:28px 16px; }
+    .top { gap:var(--s2); padding:8px 0; } .top .name { flex:1 1 90px; } .fin { gap:var(--s1); } #save { min-width:0; padding:4px 12px; }
+    .top .modes .b { flex:1 1 0; flex-direction:column; gap:1px; font-size:11.5px; padding:5px 2px; min-height:50px; }
+    .cols { grid-template-columns:minmax(0,1fr); gap:var(--s3); } #wrap { max-height:56vh; } #panel { position:static; max-height:none; } .h.n,.h.s,.h.e,.h.w { display:none; }
+    .bar { gap:6px; } .bar .b { padding:4px 9px; } .pg { width:calc(50% - 4px); } #pgGrid { gap:8px; padding:8px; max-height:60vh; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; } .b:active, .btn:active { transform:none !important; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol><symbol id="i-redo" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 12h8"/></symbol><symbol id="i-add" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7V5h14v2"/><path d="M12 5v14M9 19h6"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="7" rx="1"/><rect x="14" y="4" width="6" height="7" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol><symbol id="i-first" viewBox="0 0 24 24"><path d="M6 6v12"/><path d="m16 6-6 6 6 6"/></symbol><symbol id="i-last" viewBox="0 0 24 24"><path d="M18 6v12"/><path d="m8 6 6 6-6 6"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-num" viewBox="0 0 24 24"><path d="M9 4 7 20M17 4l-2 16M5 9h15M4 15h15"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol><symbol id="i-open" viewBox="0 0 24 24"><path d="M4 19V6h6l2 2h8v11z"/></symbol></defs></svg>
 <main>
   <div id="jsWarn" class="jswarn"><b>この画面ではツールが動いていません（JavaScript が無効です）．</b><br>
     ファイルのプレビュー画面では動きません．<b>パソコン：</b>Chrome か Edge で開いてください．<b>Android：</b>ファイルアプリで長押し →「アプリで開く」→ Chrome．<b>iPhone / iPad：</b>「ファイル」アプリのプレビューでは動きません．パソコンでの利用をおすすめします．</div>
   <h1>PDF 入力枠・文字・ページの編集</h1>
-  <p class="ver">バージョン 2026-12-24 22:20</p>
-  <p class="lead">PDF の入力できる枠（フォームフィールド）を削除・追加・移動し，中の文字・サイズ・フォントを変えます．ページに印刷された文字（ページ番号など）の変更と，ページの順番の変更・複製・削除もできます．ファイルは外部に送信されず，ネット接続なしで動きます．</p>
-  <div id="drop" tabindex="0"><strong>PDF ファイルをここにドロップ</strong><label class="btn">ファイルを選択<input id="file" type="file" accept=".pdf,application/pdf" hidden></label></div>
+  <p class="ver">バージョン 2026-12-28</p>
+  <p class="lead">PDF の入力枠，印刷された文字，ページの並びを直します．ファイルは外部に送信されず，ネット接続なしで動きます．</p>
+  <div id="drop" tabindex="0" role="button" aria-label="PDF を選ぶ"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg><strong>PDF をここにドロップ</strong><span class="hint">元のファイルは変わりません．直したものを別に保存します．</span><br><label class="btn">PDF を選ぶ<input id="file" type="file" accept=".pdf,application/pdf" hidden></label></div>
+  <ul class="can"><li><b><svg class="i" aria-hidden="true"><use href="#i-box"/></svg>入力枠</b>追加・削除・移動，中の文字，チェック，フォント，サイズ，文字数の上限</li><li><b><svg class="i" aria-hidden="true"><use href="#i-text"/></svg>印刷された文字</b>ページ番号や見出しなどの書き換え，番号の振り直し，サイズの統一</li><li><b><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>ページ</b>順番の変更，複製，削除</li></ul>
   <div id="msg" role="status"></div>
   <div id="work" hidden>
-    <b id="fname"></b><div id="notes"></div>
-    <div id="white" role="status" hidden></div>
-    <div class="bar">
-      <span class="g"><button class="b on" id="mSel">枠の選択</button><button class="b" id="mAdd">＋ 枠を追加</button><button class="b" id="mText">ページの文字</button><button class="b" id="mPages">ページ一覧</button><label class="ck" id="keepL" hidden><input type="checkbox" id="keepAdd">続けて追加</label></span>
-      <span class="g"><button class="b" id="undo">戻す</button><button class="b" id="redo">やり直す</button></span>
-      <span class="g" id="gNav"><button class="b" id="prev" aria-label="前のページ">◀</button><span id="pgNo"></span><button class="b" id="next" aria-label="次のページ">▶</button><button class="b" id="dupP">ページ複製</button><button class="b del" id="delP">ページ削除</button></span>
-      <span class="g" id="dupBox" hidden><label class="ck">今のページを <input type="number" id="dupN" min="1" max="100" value="1" style="width:4.6em"> 枚</label><button class="b" id="dupGo">複製する</button></span>
-      <span class="g" id="gZoom"><button class="b" id="zOut" aria-label="縮小">−</button><button class="b" id="zoomL" title="幅に合わせる">100%</button><button class="b" id="zIn" aria-label="拡大">＋</button></span>
-      <span class="g" id="delBox" hidden><label class="ck">削除するページ <input type="text" id="delR" size="9" placeholder="例 2,5-7" autocomplete="off"></label><button class="b del" id="delGo">削除する</button></span>
-      <span class="g"><button class="b" id="mMulti">複数選択</button><button class="b" id="allP">このページ全部</button><button class="b" id="allD">全ページ全部</button></span>
-      <label class="ck" id="gSmp"><input type="checkbox" id="sample" checked>見本の文字</label>
+    <div class="top">
+      <div class="name"><button class="b" id="openNew" aria-label="別の PDF を開く" title="別の PDF を開く"><svg class="i" aria-hidden="true"><use href="#i-open"/></svg></button><input type="text" id="outName" aria-label="保存するファイル名" title="保存するファイル名" autocomplete="off"></div>
+      <div class="seg modes" role="group" aria-label="編集するもの"><button class="b on" id="mSel"><svg class="i" aria-hidden="true"><use href="#i-box"/></svg>枠の選択</button><button class="b" id="mAdd"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>枠を追加</button><button class="b" id="mText"><svg class="i" aria-hidden="true"><use href="#i-text"/></svg>ページの文字</button><button class="b" id="mPages"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>ページ一覧</button></div>
+      <div class="fin"><button class="b" id="undo" aria-label="戻す" title="戻す（Ctrl + Z）"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg></button><button class="b" id="redo" aria-label="やり直す" title="やり直す（Ctrl + Y）"><svg class="i" aria-hidden="true"><use href="#i-redo"/></svg></button><button class="btn" id="save"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg><span id="saveT">PDF を保存</span></button></div>
     </div>
-    <div id="pgView" hidden>
-      <div class="pgbar">
-        <span class="g"><button class="b" id="pgAll">全部選択／解除</button><label class="ck"><input type="checkbox" id="pgMulti">複数選択</label></span>
-        <span class="g"><button class="b" id="mvF">先頭へ</button><button class="b" id="mvU">◀ 前へ</button><button class="b" id="mvD">後ろへ ▶</button><button class="b" id="mvL">最後へ</button></span>
-        <span class="g"><input type="number" id="mvN" min="1" style="width:4.6em" aria-label="移動先のページ"><button class="b" id="mvGo">ページ目へ移動</button></span>
-        <span class="g"><button class="b" id="pgDup">複製</button><button class="b del" id="pgDel">削除</button><button class="b" id="pgOpen">開く</button></span>
-        <span class="g"><button class="b" id="pgNum">ページ番号を更新</button></span>
+    <div class="sumrow"><b id="fname"></b><span id="sum"></span><span id="out"></span></div>
+    <div id="notes"></div>
+    <div id="white" role="status" hidden></div>
+    <div id="pgView" class="sheet" hidden>
+      <div class="bar">
+        <span class="g"><button class="b" id="pgAll">全部選ぶ／解除</button><label class="ck"><input type="checkbox" id="pgMulti">複数選択</label></span>
+        <span class="g"><button class="b" id="mvF" aria-label="先頭へ移動" title="先頭へ移動"><svg class="i" aria-hidden="true"><use href="#i-first"/></svg></button><button class="b" id="mvU"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>前へ</button><button class="b" id="mvD">後ろへ<svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button><button class="b" id="mvL" aria-label="最後へ移動" title="最後へ移動"><svg class="i" aria-hidden="true"><use href="#i-last"/></svg></button></span>
+        <span class="g"><input type="number" id="mvN" min="1" placeholder="例 3" style="width:4.8em" aria-label="移動先のページ"><button class="b" id="mvGo">ページ目へ移動</button></span>
+        <span class="g"><button class="b" id="pgOpen">開く</button><button class="b" id="pgDup"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>複製</button><button class="b del" id="pgDel"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>削除</button></span>
+        <span class="g"><button class="b" id="pgNum"><svg class="i" aria-hidden="true"><use href="#i-num"/></svg>ページ番号を更新</button></span>
       </div>
-      <p class="hint" style="margin:4px 0"><span id="pgSel"></span>．ドラッグで順番を変えられます．素早く 2 回押すと，そのページを開きます．</p><p id="pgMsg" class="hint" style="margin:4px 0"></p>
+      <p class="hint" id="pgHint"><span id="pgSel"></span>．ドラッグで順番を変えられます．素早く 2 回押すと，そのページを開きます．</p><p id="pgMsg" class="hint"></p>
       <div id="pgGrid"></div>
     </div>
     <div class="cols" id="cols">
-      <div id="wrap"><div id="stage"><canvas id="cv"></canvas><div id="flds"></div><div id="band" hidden></div></div></div>
+      <div class="sheet">
+        <div class="bar">
+          <span class="g" id="gNav"><button class="b" id="prev" aria-label="前のページ" title="前のページ"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button><span id="pgNo"></span><button class="b" id="next" aria-label="次のページ" title="次のページ"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button></span>
+          <span class="g" id="gZoom"><button class="b" id="zOut" aria-label="縮小" title="縮小"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button><button class="b" id="zoomL" title="幅に合わせる">100%</button><button class="b" id="zIn" aria-label="拡大" title="拡大"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></span>
+          <span class="g"><button class="b" id="dupP"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>ページ複製</button><button class="b del" id="delP"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>ページ削除</button></span>
+          <span class="g" id="dupBox" hidden><label class="ck">今のページを <input type="number" id="dupN" min="1" max="100" value="1" style="width:4.6em"> 枚</label><button class="b" id="dupGo">複製する</button></span>
+          <span class="g" id="delBox" hidden><label class="ck">削除するページ <input type="text" id="delR" size="9" placeholder="例 2,5-7" autocomplete="off"></label><button class="b del" id="delGo">削除する</button></span>
+          <span class="g"><button class="b" id="mMulti">複数選択</button><button class="b" id="allP">このページ全部</button><button class="b" id="allD">全ページ全部</button></span>
+          <label class="ck" id="gSmp"><input type="checkbox" id="sample" checked>見本の文字</label>
+          <label class="ck" id="keepL" hidden><input type="checkbox" id="keepAdd">続けて追加</label>
+        </div>
+        <div id="wrap"><div id="stage"><canvas id="cv"></canvas><div id="flds"></div><div id="band" hidden></div></div></div>
+      </div>
       <div id="panel">
         <div id="pLine" hidden>
-          <b style="font-size:16px">ページの文字</b>
+          <div class="ph">ページの文字</div>
           <p class="hint" id="lNone"><span id="lInfo"></span></p>
-          <button class="b" id="lPlace">＋ 文字を置く</button>
+          <button class="b" id="lPlace"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>文字を置く</button>
           <div id="lBody">
             <p class="hint" id="lOrig"></p>
             <label class="r"><span>文字（空にすると消えます）</span><textarea id="lTxt" rows="1"></textarea></label>
             <p class="hint" id="lHint" style="margin:-6px 0 10px"></p>
-            <div id="lRen"><b>ページ番号の振り直し</b><p class="hint" style="margin:2px 0 8px">このページの番号を下の数にして，前後のページも同じ位置の番号を順番に直します．</p>
-              <div class="row"><label class="ck">このページを <input type="number" id="lNum" min="1" style="width:5.2em"> に</label><button class="b" id="lGo">全ページ振り直す</button></div>
+            <div id="lRen" class="soft"><b>ページ番号の振り直し</b><p class="hint" style="margin:2px 0 8px">このページの番号を下の数にして，前後のページも同じ位置の番号を順番に直します．</p>
+              <div class="row"><label class="ck">このページを <input type="number" id="lNum" min="1" style="width:5.2em"> に</label><button class="b" id="lGo">全ページの番号を振り直す</button></div>
               <label class="ck" id="lTotL"><input type="checkbox" id="lTot" checked>「3 / 10」の総数も，増減した分に合わせる</label>
               <label class="ck"><input type="checkbox" id="lSame" checked>文字のサイズ・位置も，このページと同じにする</label></div>
             <label class="r"><span>フォント</span><select id="lFont"></select></label>
             <label class="r"><span>文字のサイズ（pt）</span><input type="number" id="lSize" min="1" max="400" step="0.5"></label>
-            <div class="r"><span>ほかの文字も，このサイズにそろえる</span><select id="szWhere" style="width:100%"><option value="spot">全ページの同じ位置の文字</option><option value="page">このページの文字すべて</option><option value="all">全ページの文字すべて</option></select><button class="b" id="szGo" style="margin-top:6px">サイズをそろえる</button></div>
-            <div class="r"><span>文字数が変わったときにそろえる側</span><div class="row" id="lQ"><button class="b" data-q="0">左</button><button class="b" data-q="1">中央</button><button class="b" data-q="2">右</button></div></div>
+            <div class="r"><span>ほかの文字も，このサイズにそろえる</span><select id="szWhere" style="width:100%"><option value="spot">全ページの同じ位置の文字</option><option value="page">このページの文字すべて</option><option value="all">全ページの文字すべて</option></select><button class="b" id="szGo">サイズをそろえる</button></div>
+            <div class="r"><span>文字数が変わったときにそろえる側</span><div class="seg" id="lQ"><button class="b" data-q="0">左</button><button class="b" data-q="1">中央</button><button class="b" data-q="2">右</button></div></div>
             <label class="ck" id="lCovL"><input type="checkbox" id="lCov">下を白で隠す</label>
-            <div class="row" style="margin-top:10px"><button class="b" id="lReset">元の文字に戻す</button><button class="b del" id="lDel">消す</button></div>
+            <div class="row" style="margin-top:10px"><button class="b" id="lReset">元の文字に戻す</button><button class="b del" id="lDel"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>この文字を消す</button></div>
           </div>
         </div>
-        <div id="pNone"><b>枠を選んでください</b><p class="hint" id="pCount"></p><p class="hint">枠を素早く 2 回押すと，ページ上で文字の入力やチェックの切り替えができます．1 回押すと，中の文字の書き換え，チェックのオン・オフ，フォントとサイズの確認・変更ができます．</p></div>
+        <div id="pNone"><div class="ph">枠を選んでください</div><p class="hint" id="pCount" style="margin:4px 0"></p>
+          <ol class="steps"><li><span><b>1 回押す</b><br>フォント・サイズ・位置などを，この欄で直せます．</span></li><li><span><b>素早く 2 回押す</b><br>ページの上で文字を書いたり，チェックを切り替えたりできます．</span></li><li><span><b>ドラッグする</b><br>枠を動かせます．何もない所から引くと，まとめて選べます．</span></li></ol>
+          <button class="b" id="goAdd"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>枠を追加する</button></div>
         <div id="pBody" hidden>
           <div id="pTitle"></div><div id="pSub"></div>
-          <div id="pAct"><button class="b" id="dup">複製</button><button class="b del" id="del">削除</button></div>
-          <div class="r" id="pKind"><span>追加する枠の種類</span><div class="row" id="addKind"><button class="b on" data-k="text">文字の枠</button><button class="b" data-k="check">チェックボックス</button></div></div>
+          <div id="pAct"><button class="b" id="dup"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>枠を複製</button><button class="b del" id="del"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>枠を削除</button></div>
+          <div class="r" id="pKind"><span>追加する枠の種類</span><div class="seg" id="addKind"><button class="b on" data-k="text">文字の枠</button><button class="b" data-k="check">チェックボックス</button></div></div>
           <div id="pChk">
             <label class="ck" id="pOnL"><input type="checkbox" id="pOn"><b id="pOnT"></b></label><p class="hint" id="pOnO" style="margin:0"></p>
             <label class="r" id="pMkL"><span>印の形</span><select id="pMark"><option value="4">✔ チェック</option><option value="8">✘ バツ</option><option value="l">● 丸</option><option value="n">■ 四角</option><option value="u">◆ ひし形</option><option value="H">★ 星</option></select></label>
@@ -144,12 +181,12 @@
             <label class="r" id="pTxtL"><span>枠に入れる文字</span><textarea id="pTxt" rows="1" placeholder="（空欄）"></textarea></label>
             <label class="r" id="pPickL"><span>選ばれている項目</span><select id="pPick"></select></label>
             <p class="hint" id="pTxtHint" style="margin:-6px 0 10px"></p>
-            <div id="pOrig"><b>元の設定</b><div><span>フォント</span><span id="oFont"></span></div><div><span>サイズ</span><span id="oSize"></span></div><button class="b" id="oReset" style="margin-top:6px">元の設定に戻す</button></div>
+            <div id="pOrig" class="soft"><b>元の設定</b><div><span>フォント</span><span id="oFont"></span></div><div><span>サイズ</span><span id="oSize"></span></div><button class="b" id="oReset">元の設定に戻す</button></div>
             <label class="r"><span>フォント</span><select id="pFont"></select></label>
             <p class="hint" id="pDing" hidden style="margin:-6px 0 10px">記号用のフォントです．4＝✔，8＝✘，l（小文字のエル）＝●，n＝■，u＝◆，H＝★ になります．</p>
-            <div class="r"><span>文字のサイズ（pt）</span><div class="row"><button class="b" id="szDn" aria-label="小さく">−</button><input type="number" id="pSize" min="1" max="300" step="0.5" inputmode="decimal" aria-label="文字のサイズ"><button class="b" id="szUp" aria-label="大きく">＋</button><label class="ck"><input type="checkbox" id="pAuto">自動</label></div><button class="b" id="szAll" style="margin-top:6px">全部の枠をこのサイズにそろえる</button></div>
-            <div class="r"><span>枠の中の文字の位置：左右</span><div class="row" id="pQ"><button class="b" data-q="0">左</button><button class="b" data-q="1">中央</button><button class="b" data-q="2">右</button></div></div>
-            <div class="r" id="pVL"><span>枠の中の文字の位置：上下</span><div class="row" id="pV"><button class="b" data-v="t">上</button><button class="b" data-v="m">中央</button><button class="b" data-v="b">下</button></div><p class="hint" id="pVHint" style="margin:4px 0 0">この上下の位置は，保存した PDF の表示と印刷に反映されます．Acrobat などでこの枠に入力し直すと，標準の位置（1 行は中央，複数行は上）に戻ります．</p></div>
+            <div class="r"><span>文字のサイズ（pt）</span><div class="row"><button class="b" id="szDn" aria-label="小さく"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button><input type="number" id="pSize" min="1" max="300" step="0.5" inputmode="decimal" aria-label="文字のサイズ"><button class="b" id="szUp" aria-label="大きく"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button><label class="ck"><input type="checkbox" id="pAuto">自動</label></div><button class="b" id="szAll">全部の枠をこのサイズにそろえる</button></div>
+            <div class="r"><span>枠の中の文字の位置：左右</span><div class="seg" id="pQ"><button class="b" data-q="0">左</button><button class="b" data-q="1">中央</button><button class="b" data-q="2">右</button></div></div>
+            <div class="r" id="pVL"><span>枠の中の文字の位置：上下</span><div class="seg" id="pV"><button class="b" data-v="t">上</button><button class="b" data-v="m">中央</button><button class="b" data-v="b">下</button></div><p class="hint" id="pVHint" style="margin:4px 0 0">この上下の位置は，保存した PDF の表示と印刷に反映されます．Acrobat などでこの枠に入力し直すと，標準の位置（1 行は中央，複数行は上）に戻ります．</p></div>
             <label class="ck" id="pMultiL"><input type="checkbox" id="pMulti">複数行を入力できる</label>
             <div class="r" id="pLimL"><span>入力できる文字数の上限（空欄で制限なし）</span><div class="row"><input type="number" id="pLim" min="1" max="32767" step="1" inputmode="numeric" style="width:6.2em" aria-label="文字数の上限"> 文字</div><label class="ck"><input type="checkbox" id="pComb">マス目に 1 文字ずつ入れる</label><p class="hint" id="pLimO" style="margin:0"></p></div>
           </div>
@@ -160,8 +197,7 @@
         </div>
       </div>
     </div>
-    <div class="box"><div class="savebar"><input type="text" id="outName" aria-label="保存するファイル名" autocomplete="off"><button class="btn" id="save">保存</button><span id="out"></span></div><div class="hint" id="sum" style="margin-top:6px"></div><div id="status" role="status"></div></div>
-    <details class="box"><summary>枠の一覧（<span id="lCount"></span> 個）— 元の設定と今の設定</summary><div class="tw"><table><thead><tr><th>ページ</th><th>名前</th><th>種類</th><th>元のフォント／オン・オフ</th><th>元のサイズ</th><th>今のフォント／オン・オフ</th><th>今のサイズ</th></tr></thead><tbody id="list"></tbody></table></div></details>
+    <details class="box"><summary><span>枠の一覧（<span id="lCount"></span> 個）— 元の設定と今の設定</span></summary><div class="tw"><table><thead><tr><th>ページ</th><th>名前</th><th>種類</th><th>元のフォント／オン・オフ</th><th>元のサイズ</th><th>今のフォント／オン・オフ</th><th>今のサイズ</th></tr></thead><tbody id="list"></tbody></table></div></details>
     <details class="box"><summary>文書のプロパティ（保存しても変えません）</summary><dl id="props"></dl></details>
   </div>
   <details class="box help"><summary>使い方と注意</summary><ul>
@@ -177,6 +213,7 @@
     <li>JPEG 2000 形式の画像は画面に表示されませんが，保存した PDF には影響しません．</li>
   </ul></details>
 </main>
+<div id="status" role="status"></div>
 <script>
 (() => {
 'use strict';
@@ -4080,7 +4117,11 @@ function restore(s) { F.widgets = s.ws.slice(); F.widgets.forEach((w, i) => { [w
 function mark(key) { if (key && key === histKey) return; histKey = key || null; hist.push(snap()); if (hist.length > 200) hist.shift(); redo = []; saved = false; clearOut(); }
 function stepHist(a, b) { if (!a.length) return; b.push(snap()); restore(a.pop()); histKey = null; saved = false; clearOut(); const s = selected(); if (s.length && !s.some(w => w.page === page)) page = s[0].page; refresh(true); }
 const clearOut = () => { if ($('out').firstChild) { $('out').textContent = ''; status(''); } };
-const status = (t, c = '') => { $('status').textContent = t; $('status').className = c; $('pgMsg').textContent = t; $('pgMsg').className = 'hint ' + c; };
+let toastT = 0;
+const status = (t, c = '') => { // floating message; the text stays for a while after it has faded in
+  const e = $('status'); e.textContent = $('pgMsg').textContent = t; e.className = c + (t ? ' show' : ''); $('pgMsg').className = 'hint ' + c; clearTimeout(toastT);
+  if (t && c) toastT = setTimeout(() => e.classList.remove('show'), c === 'err' ? 12000 : 4000 + t.length * 60);
+};
 
 /* ---------- geometry: PDF user space ↔ display (pt, top-left origin) ---------- */
 const dispM = pg => mul(placeMatrix(pg.box, pg.rot, 1, 0, 0), [1, 0, 0, -1, 0, pg.dims.h]);
@@ -4525,7 +4566,7 @@ function renderPages() {
   thumbIO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const el = e.target, p = +el.dataset.p; thumbIO.unobserve(el); thumbQ = thumbQ.then(async () => { if (F !== form || !el.isConnected) return; const cv = await drawThumb(p, el.dataset.key); if (el.isConnected) el.querySelector('.th').replaceChildren(cv); await tick(); }).catch(x => console.warn(x)); } }, { rootMargin: '300px' });
   g.textContent = '';
   kept.forEach((p, k) => {
-    const el = document.createElement('div'), d = F.pages[p].dims, key = pageKey(p), t = thumbs.get(p); el.className = 'pg' + (selP.has(p) ? ' sel' : ''); el.dataset.p = p; el.dataset.key = key; el.draggable = true; el.tabIndex = 0;
+    const el = document.createElement('div'), d = F.pages[p].dims, key = pageKey(p), t = thumbs.get(p); el.className = 'pg' + (selP.has(p) ? ' sel' : ''); el.dataset.p = p; el.dataset.key = key; el.draggable = true; el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', `${k + 1} ページ`); el.setAttribute('aria-pressed', selP.has(p));
     const th = document.createElement('div'), h = Math.min(TW * 1.45, TW * d.h / d.w); th.className = 'th'; th.style.height = h + 'px'; th.style.width = h * d.w / d.h + 'px'; if (t) th.append(t.canvas); el.append(th);
     const c = document.createElement('div'); c.className = 'no'; c.textContent = k + 1; const o = F.pages[p].base ?? p, m = document.createElement('small'); m.textContent = isCopy(F, p) ? `元の ${o + 1} の複製` : o !== k ? `元は ${o + 1}` : ''; c.append(m); el.append(c); g.append(el);
     if (!t || t.key !== key) thumbIO.observe(el);
@@ -4565,7 +4606,7 @@ async function autoNumber() {
   $('pgNum').disabled = true;
   try {
     const f = await findNumbers();
-    if (!f) { status('ページ番号を自動で見つけられませんでした．「ページの文字」で番号を押し，「全ページ振り直す」を使ってください．', 'err'); return; }
+    if (!f) { status('ページ番号を自動で見つけられませんでした．「ページの文字」で番号を押し，「全ページの番号を振り直す」を使ってください．', 'err'); return; }
     const p0 = page; page = f.page; mode = 'text'; curLines = await pageLines(F, page); curLines.forP = page; selT = f.id; syncLine(); $('lTot').checked = true;
     // the first page that carries a number keeps the number the document started with
     const e = curItem(), find = matcher(e), kept = keptPages(); let n1 = F.numStart, k1 = -1;
@@ -4666,7 +4707,7 @@ function syncPanel() {
   syncLine(); if (mode === 'text') return;
   const ts = targets(), p = $('panel'), s = selected();
   $('pNone').hidden = ts.length > 0; $('pBody').hidden = !ts.length;
-  if (!ts.length) { const l = live(), here = l.filter(w => w.page === page).length; $('pCount').textContent = l.length ? `枠は全部で ${l.length} 個，このページに ${here} 個あります．` : 'この PDF には入力できる枠がまだありません．「枠を追加」で作れます．'; return; }
+  if (!ts.length) { const l = live(), here = l.filter(w => w.page === page).length; $('pCount').textContent = l.length ? `枠は全部で ${l.length} 個，このページに ${here} 個あります．` : 'この PDF には入力できる枠がまだありません．下の「枠を追加する」から作れます．'; return; }
   const isD = ts[0].isDefs, tx = ts.filter(isText), ck = ts.filter(w => one_(s) ? isMark(w) : w.type === 'check'), one = s.length === 1 ? s[0] : null;
   $('pTitle').textContent = isD ? 'これから追加する枠の設定' : one ? one.name : `${s.length} 個の枠を選択中`;
   $('pSub').textContent = isD ? 'ページ上をドラッグすると枠ができます' : one ? `${TYPE_J[one.type]}・${keptPages().indexOf(one.page) + 1} ページ${one.isNew ? '・新しい枠' : ''}${one.hidden ? '・非表示の設定' : ''}` : `文字の枠 ${tx.length} 個`;
@@ -4714,7 +4755,7 @@ function renderList() {
   const tb = $('list'); tb.textContent = ''; const l = F.widgets.filter(w => !(w.isNew && w.deleted) && !gonePage(w.page)), kp = keptPages(); l.sort((a, b) => kp.indexOf(a.page) - kp.indexOf(b.page));
   $('lCount').textContent = l.length;
   for (const w of l) {
-    const tr = document.createElement('tr'); tr.dataset.id = w.id; tr.className = (sel.has(w.id) && !w.deleted ? 'on ' : '') + (w.deleted ? 'del' : '');
+    const tr = document.createElement('tr'); tr.dataset.id = w.id; tr.tabIndex = w.deleted ? -1 : 0; if (sel.has(w.id) && !w.deleted) tr.setAttribute('aria-selected', 'true'); tr.className = (sel.has(w.id) && !w.deleted ? 'on ' : '') + (w.deleted ? 'del' : '');
     const t = isText(w), td = (x, c) => { const e = document.createElement('td'); e.textContent = x; if (c) e.className = c; tr.append(e); };
     td(kp.indexOf(w.page) + 1); td(w.name, 'nm'); td(TYPE_J[w.type]);
     const onoff = c => isMark(w) ? (c.on ? 'オン' : 'オフ') : '—';
@@ -4769,8 +4810,8 @@ async function save() {
   try {
     await tick(); const bytes = await buildOutput(F); await verify(F, bytes, pw);
     let n = $('outName').value.trim().replace(/[\\/:*?"<>|]/g, '_') || fileName; if (!/\.pdf$/i.test(n)) n += '.pdf';
-    const a = document.createElement('a'); a.className = 'btn'; a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = n; a.textContent = 'もう一度保存';
-    $('out').textContent = ''; $('out').append(a); a.click(); saved = true;
+    const a = document.createElement('a'); a.className = 'b'; a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); a.download = n; a.textContent = '保存できていないときは，ここを押してください';
+    $('out').textContent = ''; $('out').append(a); a.click(); saved = true; b.classList.add('done'); $('saveT').textContent = '保存しました'; setTimeout(() => { b.classList.remove('done'); $('saveT').textContent = 'PDF を保存'; }, 2000);
     status('保存しました．文書のプロパティが元と同じことを確認済みです．' + (whiteText() ? '\n' + whiteText() : ''), 'ok');
   } catch (e) { console.error(e); status('保存できませんでした：' + (e.message || e), 'err'); }
   finally { b.disabled = false; }
@@ -4836,7 +4877,7 @@ $('addKind').onclick = e => { const b = e.target.closest('button'); if (!b) retu
 $('dup').onclick = dupSel; $('del').onclick = delSel; $('save').onclick = save;
 $('list').onclick = e => { const tr = e.target.closest('tr'); if (!tr) return; const w = F.widgets.find(x => x.id === +tr.dataset.id); if (!w || w.deleted) return; setMode('select'); if (e.ctrlKey || e.metaKey || multiSel) sel.has(w.id) ? sel.delete(w.id) : sel.add(w.id); else sel = new Set([w.id]); page = w.page; refresh(); };
 // a press anywhere outside the page and the settings also clears the selection
-const KEEP = '#stage, #panel, .bar, button, input, select, textarea, label, summary, a, tr, #drop';
+const KEEP = '#stage, #panel, .bar, .top, button, input, select, textarea, label, summary, a, tr, #drop';
 let downOut = false;
 const outside = e => e.target instanceof Element && !e.target.closest(KEEP) && !(e.target.id === 'wrap' && (e.offsetX > e.target.clientWidth || e.offsetY > e.target.clientHeight));
 document.addEventListener('pointerdown', e => { downOut = outside(e); });
@@ -4862,6 +4903,18 @@ document.addEventListener('keydown', e => {
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => F && refresh(), 150); });
 window.addEventListener('beforeunload', e => { if (F && !saved) { e.preventDefault(); e.returnValue = ''; } });
 $('jsWarn').remove();
+$('openNew').onclick = () => file.click(); $('goAdd').onclick = () => $('mAdd').click();
+{ // toggle buttons tell their state to screen readers
+  const press = b => b.setAttribute('aria-pressed', b.classList.contains('on')), all = document.querySelectorAll('.seg .b, #mMulti, #lPlace'), mo = new MutationObserver(l => l.forEach(m => press(m.target)));
+  for (const b of all) { press(b); mo.observe(b, { attributes: true, attributeFilter: ['class'] }); }
+}
+// keyboard: rows of the list and page pictures work like buttons
+$('list').onkeydown = $('pgGrid').onkeydown = e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest('tr, .pg'); if (!el) return; e.preventDefault(); e.stopPropagation();
+  const id = el.dataset.id || el.dataset.p, q = el.dataset.id ? `#list tr[data-id="${id}"]` : `.pg[data-p="${id}"]`;
+  if (el.dataset.p && e.key === 'Enter' && selP.size === 1 && selP.has(+id)) { $('pgOpen').click(); return; }
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: e.ctrlKey || (!!el.dataset.p && e.key === ' '), shiftKey: e.shiftKey })); const n = document.querySelector(q); if (n) n.focus();
+};
 window.pdfForm = { PdfDoc, loadForm, buildOutput, verify, docProps, renderPageTo, get F() { return F; }, CATK, setDisp };
 
 })();

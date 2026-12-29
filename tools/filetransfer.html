@@ -5,173 +5,228 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ファイル送受信（オフライン・P2P）</title>
 <style>
-  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --ok:#1f8a4c; --err:#c0392b; --warn:#b7791f; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#34343b; --accent:#7f9cff; --ok:#4cc27e; --err:#ff7b6b; --warn:#e0b050; } }
+  /* ---- 共通の変数（余白・角丸・色）。ライト/ダーク両対応 ---- */
+  :root {
+    --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#64646a; --line:#e3e1dc; --soft:#f0eee9;
+    --accent:#2f5bd3; --on-accent:#fff; --ok:#1f8a4c; --err:#c0392b;
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
+    --r-s:8px; --r-m:12px; --r-l:16px;
+    --tap:44px; --dur:170ms; --ease:cubic-bezier(.2,.7,.3,1);
+    --focus:0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a3a3ab; --line:#36363d; --soft:#2a2a30; --accent:#8aa5ff; --on-accent:#0e1630; --ok:#4cc27e; --err:#ff7b6b; } }
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
-  main { max-width:720px; margin:0 auto; padding:28px 16px 60px; }
+  main { max-width:720px; margin:0 auto; padding:var(--sp-6) var(--sp-4) 64px; }
   h1 { font-size:24px; margin:0 0 2px; letter-spacing:.02em; }
-  h2 { font-size:14px; color:var(--sub); font-weight:600; margin:22px 2px 8px; letter-spacing:.04em; }
-  .ver { margin:0 0 6px; font-size:12px; color:var(--sub); }
-  .lead { color:var(--sub); margin:0 0 18px; font-size:14px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
-  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:11px 18px; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; border:0; font-size:15px; cursor:pointer; text-decoration:none; font-family:inherit; }
-  .btn.sub { background:transparent; color:var(--accent); border:1px solid var(--line); }
-  .btn.small { padding:6px 12px; font-size:13px; border-radius:8px; }
-  .btn:disabled { opacity:.45; cursor:default; }
-  .choices { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .choice { background:var(--card); border:1.5px solid var(--line); border-radius:14px; padding:16px 14px; text-align:left; cursor:pointer; font-family:inherit; color:var(--ink); }
-  .choice:hover { border-color:var(--accent); }
-  .choice b { display:block; font-size:16px; margin-bottom:4px; }
-  .choice span { font-size:12.5px; color:var(--sub); line-height:1.5; display:block; }
-  .choice .n { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; font-size:12px; margin-right:6px; vertical-align:1px; }
+  h2 { font-size:13px; color:var(--sub); font-weight:600; margin:var(--sp-5) 2px var(--sp-2); letter-spacing:.05em; }
+  .ver { margin:0 0 var(--sp-2); font-size:12px; color:var(--sub); }
+  .lead { color:var(--sub); margin:0 0 var(--sp-4); font-size:14px; }
+  .notes { color:var(--sub); font-size:13px; margin:var(--sp-3) 2px 0; }
+  ul.notes { padding-left:1.3em; } .notes li { margin:var(--sp-1) 0; }
+  .hidden { display:none !important; }
+
+  /* ---- アイコン（24pxグリッド・線幅2で統一） ---- */
+  .i { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .i.lg { width:24px; height:24px; }
+
+  /* ---- フォーカス（キーボード操作時に必ず見える） ---- */
+  :focus { outline:none; }
+  :focus-visible { box-shadow:var(--focus); outline:2px solid var(--accent); outline-offset:2px; }
+
+  /* ---- カード・ボタン ---- */
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r-l); padding:var(--sp-4); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--sp-2); min-height:var(--tap); padding:0 var(--sp-4); border-radius:var(--r-m); background:var(--accent); color:var(--on-accent); font:600 15px/1.2 inherit; font-family:inherit; border:1px solid transparent; cursor:pointer; text-decoration:none; transition:background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease), color var(--dur) var(--ease); -webkit-tap-highlight-color:transparent; }
+  .btn:hover { background:color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+  .btn:active { transform:scale(.97); }
+  .btn.sub { background:var(--card); color:var(--accent); border-color:var(--line); }
+  .btn.sub:hover { background:color-mix(in srgb, var(--accent) 7%, var(--card)); border-color:color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .btn.small { font-size:14px; padding:0 var(--sp-3); }
+  .btn.done { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+  .btn:disabled { opacity:.45; cursor:default; transform:none; }
+  .row { display:flex; gap:var(--sp-2); flex-wrap:wrap; align-items:center; margin-top:var(--sp-3); }
+
+  /* ---- タブ（方式の切り替え） ---- */
+  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-1); background:var(--card); border:1px solid var(--line); border-radius:var(--r-m); padding:var(--sp-1); }
+  .tabs button { display:flex; align-items:center; gap:var(--sp-2); min-height:56px; border:0; background:transparent; color:var(--sub); font:600 14px/1.3 inherit; font-family:inherit; padding:var(--sp-2) var(--sp-3); border-radius:var(--r-s); cursor:pointer; text-align:left; transition:background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+  .tabs button small { display:block; font-weight:400; font-size:11.5px; }
+  .tabs button[aria-selected=true] { background:var(--accent); color:var(--on-accent); }
+  .tabs button[aria-selected=true] small { opacity:.85; }
+  .tabs button:not([aria-selected=true]):hover { background:var(--soft); color:var(--ink); }
+
+  /* ---- 選択肢カード ---- */
+  .choices { display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-3); }
   @media (max-width:440px) { .choices { grid-template-columns:1fr; } }
-  .step { font-weight:600; margin:0 0 8px; }
+  .choice { display:flex; gap:var(--sp-3); align-items:flex-start; background:var(--card); border:1.5px solid var(--line); border-radius:var(--r-l); padding:var(--sp-4); text-align:left; cursor:pointer; font-family:inherit; color:var(--ink); transition:border-color var(--dur) var(--ease), transform var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+  .choice:hover { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 4%, var(--card)); }
+  .choice:active { transform:scale(.985); }
+  .choice .ico { flex:none; width:40px; height:40px; border-radius:var(--r-m); display:grid; place-items:center; background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); }
+  .choice b { display:block; font-size:16px; margin-bottom:2px; }
+  .choice span.d { font-size:12.5px; color:var(--sub); line-height:1.5; display:block; }
+
+  /* ---- ドロップ領域 ---- */
+  .dropzone { display:flex; flex-direction:column; align-items:center; gap:var(--sp-2); border:2px dashed var(--line); border-radius:var(--r-l); background:var(--card); padding:var(--sp-5) var(--sp-4); text-align:center; cursor:pointer; transition:border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+  .dropzone:hover, .dropzone.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 6%, var(--card)); }
+  .dropzone .hint { color:var(--sub); font-size:13px; }
+  .dropzone .btn { pointer-events:none; }
+
+  /* ---- 手順・QR・カメラ ---- */
+  .step { font-weight:600; margin:0 0 var(--sp-2); }
   .step small { display:block; font-weight:400; color:var(--sub); font-size:13px; }
-  .qrbox { background:#fff; border-radius:12px; padding:10px; display:flex; justify-content:center; }
+  .qrbox, .anim { background:#fff; border-radius:var(--r-m); padding:var(--sp-2); display:flex; justify-content:center; }
   .qrbox canvas { width:100%; max-width:340px; height:auto; image-rendering:pixelated; display:block; }
-  .scan { position:relative; border-radius:12px; overflow:hidden; background:#000; aspect-ratio:4/3; max-height:52vh; margin:0 auto; }
+  .anim canvas { width:min(100%, 68vh); height:auto; image-rendering:pixelated; display:block; }
+  .scan { position:relative; border-radius:var(--r-m); overflow:hidden; background:#000; aspect-ratio:4/3; max-height:52vh; margin:0 auto; }
   .scan video { width:100%; height:100%; object-fit:cover; display:block; }
-  .scan .frame { position:absolute; inset:14% 22%; border:3px solid rgba(255,255,255,.85); border-radius:14px; box-shadow:0 0 0 999px rgba(0,0,0,.25); pointer-events:none; }
+  .scan .frame { position:absolute; inset:14% 22%; border:3px solid rgba(255,255,255,.85); border-radius:var(--r-l); box-shadow:0 0 0 999px rgba(0,0,0,.25); pointer-events:none; }
   @media (max-width:520px) { .scan .frame { inset:12% 10%; } }
-  .scan .msg { position:absolute; left:0; right:0; bottom:8px; text-align:center; color:#fff; font-size:13px; text-shadow:0 1px 3px #000; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
-  .status { margin-top:12px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--accent) 8%, var(--card)); font-size:14px; }
+  .scan .msg { position:absolute; left:0; right:0; bottom:var(--sp-2); text-align:center; color:#fff; font-size:13px; text-shadow:0 1px 3px #000; padding:0 var(--sp-2); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-4); align-items:start; }
+  @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } }
+
+  /* ---- 状態表示 ---- */
+  .status { margin-top:var(--sp-3); padding:var(--sp-3); border-radius:var(--r-m); background:color-mix(in srgb, var(--accent) 8%, var(--card)); font-size:14px; transition:background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
   .status.err { background:color-mix(in srgb, var(--err) 12%, var(--card)); color:var(--err); }
   .status.ok { background:color-mix(in srgb, var(--ok) 12%, var(--card)); color:var(--ok); }
-  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
-  @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } }
-  details { margin-top:12px; font-size:13.5px; }
-  details summary { cursor:pointer; color:var(--sub); }
-  textarea, input[type=text] { width:100%; font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
-  textarea.msg { font:15px/1.5 inherit; font-family:inherit; resize:vertical; min-height:44px; }
-  .peer { display:flex; align-items:center; gap:10px; }
+
+  /* ---- 入力 ---- */
+  details { margin-top:var(--sp-3); font-size:13.5px; }
+  details summary { cursor:pointer; color:var(--sub); min-height:var(--tap); display:flex; align-items:center; gap:var(--sp-2); border-radius:var(--r-s); padding:0 var(--sp-1); list-style:none; }
+  details summary::-webkit-details-marker { display:none; }
+  details summary::before { content:""; width:7px; height:7px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(-45deg); transition:transform var(--dur) var(--ease); margin:0 4px; }
+  details[open] summary::before { transform:rotate(45deg); }
+  textarea, input[type=text], select { width:100%; font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; padding:var(--sp-2) var(--sp-3); border-radius:var(--r-s); border:1px solid var(--line); background:var(--bg); color:var(--ink); transition:border-color var(--dur) var(--ease); }
+  textarea:focus-visible, select:focus-visible { border-color:var(--accent); outline-offset:0; }
+  textarea.msg { font:15px/1.5 inherit; font-family:inherit; resize:vertical; min-height:var(--tap); }
+  .ctl { display:grid; grid-template-columns:auto 1fr auto; gap:var(--sp-2) var(--sp-3); align-items:center; font-size:14px; margin-top:var(--sp-3); }
+  .ctl input[type=range] { width:100%; min-height:var(--tap); accent-color:var(--accent); }
+  .ctl select { font:14px/1.3 inherit; font-family:inherit; min-height:var(--tap); width:auto; }
+  .ctl output { min-width:4em; text-align:right; font-variant-numeric:tabular-nums; }
+
+  /* ---- 接続相手 ---- */
+  .peer { display:flex; align-items:center; gap:var(--sp-3); }
   .dot { width:10px; height:10px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); flex:none; }
   .dot.off { background:var(--err); box-shadow:0 0 0 4px color-mix(in srgb, var(--err) 25%, transparent); }
   .peer .who { flex:1; font-weight:600; }
   .peer .who small { display:block; font-weight:400; color:var(--sub); font-size:12.5px; }
-  #drop { border:2px dashed var(--line); border-radius:14px; background:var(--card); padding:26px 16px; text-align:center; transition:.15s; cursor:pointer; }
-  #drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card)); }
-  #drop strong { display:block; font-size:17px; margin-bottom:4px; }
-  #drop span { color:var(--sub); font-size:13px; }
-  .flist { list-style:none; padding:0; margin:12px 0 0; display:grid; gap:8px; }
-  .flist li { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; gap:10px; align-items:center; }
-  .flist .dir { flex:none; width:30px; height:30px; border-radius:8px; display:grid; place-items:center; font-weight:700; font-size:15px; }
+
+  /* ---- 送受信の一覧（空のときは次の行動を案内） ---- */
+  .flist { list-style:none; padding:0; margin:var(--sp-3) 0 0; display:grid; gap:var(--sp-2); }
+  .flist:empty::before { content:attr(data-empty); display:block; padding:var(--sp-4); border:1px dashed var(--line); border-radius:var(--r-m); color:var(--sub); font-size:13.5px; text-align:center; }
+  .flist li { background:var(--card); border:1px solid var(--line); border-radius:var(--r-m); padding:var(--sp-3); display:flex; gap:var(--sp-3); align-items:center; animation:in var(--dur) var(--ease); }
+  @keyframes in { from { opacity:0; transform:translateY(4px); } }
+  .flist .dir { flex:none; width:36px; height:36px; border-radius:var(--r-s); display:grid; place-items:center; }
   .flist .dir.up { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); }
   .flist .dir.down { background:color-mix(in srgb, var(--ok) 14%, transparent); color:var(--ok); }
-  .flist .thumb { flex:none; width:44px; height:44px; border-radius:8px; object-fit:cover; background:var(--bg); }
+  .flist .thumb { flex:none; width:44px; height:44px; border-radius:var(--r-s); object-fit:cover; background:var(--bg); }
   .flist .info { flex:1; min-width:0; }
   .flist .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .flist .text { white-space:pre-wrap; word-break:break-all; font-size:14px; }
-  .flist .st { font-size:12.5px; color:var(--sub); }
+  .flist .st { font-size:12.5px; color:var(--sub); font-variant-numeric:tabular-nums; }
   .flist .st.err { color:var(--err); }
-  .bar { height:5px; border-radius:3px; background:var(--line); overflow:hidden; margin-top:5px; }
-  .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
+  .bar { height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin-top:var(--sp-1); }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width 180ms linear, background-color var(--dur) var(--ease); }
   .bar.done i { background:var(--ok); }
-  .notes { color:var(--sub); font-size:13px; }
-  .notes li { margin:3px 0; }
-  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:4px; margin-bottom:6px; }
-  .tabs button { border:0; background:transparent; color:var(--sub); font:600 14px/1.35 inherit; font-family:inherit; padding:9px 6px; border-radius:9px; cursor:pointer; }
-  .tabs button small { display:block; font-weight:400; font-size:11.5px; }
-  .tabs button.on { background:var(--accent); color:#fff; }
-  .tabs button.on small { color:#fff; opacity:.85; }
-  .anim { background:#fff; border-radius:12px; padding:8px; display:flex; justify-content:center; }
-  .anim canvas { width:min(100%, 68vh); height:auto; image-rendering:pixelated; display:block; }
-  .ctl { display:grid; grid-template-columns:auto 1fr auto; gap:6px 10px; align-items:center; font-size:14px; margin-top:12px; }
-  .ctl input[type=range] { width:100%; }
-  .ctl select { font:inherit; padding:5px 8px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
-  .big { font-size:22px; font-weight:700; }
-  .hidden { display:none !important; }
-  .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--ink); color:var(--bg); padding:9px 16px; border-radius:10px; font-size:14px; z-index:9; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
-  .toast.show { opacity:1; }
+  .bar.lg { height:8px; margin-top:var(--sp-3); }
+
+  /* ---- トースト ---- */
+  .toast { position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translate(-50%, 8px); background:var(--ink); color:var(--bg); padding:var(--sp-2) var(--sp-4); border-radius:var(--r-m); font-size:14px; z-index:9; opacity:0; transition:opacity var(--dur) var(--ease), transform var(--dur) var(--ease); pointer-events:none; max-width:90vw; }
+  .toast.show { opacity:1; transform:translate(-50%, 0); }
+
+  /* ---- 動きを減らす設定では止める ---- */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition:none !important; animation:none !important; }
+    .btn:active, .choice:active { transform:none; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>ファイル送受信</h1>
-  <p class="ver">ネットワーク不要（QR転送）／Wi‑Fi・テザリング直接通信 v2.0</p>
+  <p class="ver">ネットワーク不要（QR転送）／Wi‑Fi・テザリング直接通信 v2.1</p>
   <p class="lead">どんなファイルでも、2台の端末の間で直接やり取りします。インターネットもサーバーも使いません。</p>
 
-  <div class="tabs">
-    <button id="tabQr" class="on">QRで転送<small>ネットワーク不要・小さめのファイル向け</small></button>
-    <button id="tabNet">Wi‑Fi／テザリング<small>ネット不要・大きなファイルも高速</small></button>
+  <div class="tabs" role="tablist" aria-label="転送方式">
+    <button id="tabQr" role="tab" aria-selected="true" aria-controls="modeQr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01"/><path d="M14 21h.01"/><path d="M17 21h4v-4"/></svg><span>QRで転送<small>ネットワーク不要・小さめのファイル向け</small></span></button>
+    <button id="tabNet" role="tab" aria-selected="false" aria-controls="modeNet" tabindex="-1"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 20h.01"/></svg><span>Wi‑Fi／テザリング<small>ネット回線不要・大きなファイルも高速</small></span></button>
   </div>
 
   <!-- ===== QR ストリーム転送 ===== -->
-  <div id="modeQr">
-    <p class="notes" style="margin:10px 2px 0">送る側の画面に連続で表示されるQRを、受け取る側のカメラで読み取ります。電波・Wi‑Fi・機内モードでも使えます。速さの目安は毎秒1〜5KB程度（写真1枚で数十秒〜数分）です。</p>
-    <h2 id="qPickH">どちらの端末ですか？</h2>
+  <div id="modeQr" role="tabpanel" aria-labelledby="tabQr">
+    <p class="notes">送る側の画面に連続で表示されるQRを、受け取る側のカメラで読み取ります。電波・Wi‑Fi・機内モードでも使えます。速さの目安は毎秒1〜5KB程度（写真1枚で数十秒〜数分）です。</p>
+    <h2 id="qPickH">この端末はどちらですか？</h2>
     <div id="qPick" class="choices">
-      <button class="choice" id="qBtnSend"><b>送る</b><span>ファイルを選ぶと、画面にQRが連続で表示されます。</span></button>
-      <button class="choice" id="qBtnRecv"><b>受け取る</b><span>カメラで相手の画面のQRを読み取ります。</span></button>
+      <button class="choice" id="qBtnSend"><span class="ico"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></span><span><b>送る</b><span class="d">ファイルを選ぶと、画面にQRが連続で表示されます。</span></span></button>
+      <button class="choice" id="qBtnRecv"><span class="ico"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></span><span><b>受け取る</b><span class="d">カメラで相手の画面のQRを読み取ります。</span></span></button>
     </div>
 
     <div id="qSend" class="card hidden">
       <div id="qSendPick">
-        <div id="qDrop" style="border:2px dashed var(--line);border-radius:12px;padding:22px 12px;text-align:center;cursor:pointer">
-          <strong style="display:block;font-size:16px">送るファイルを選ぶ</strong><span class="notes">タップして選択／ドラッグ＆ドロップ（複数可）</span>
+        <div id="qDrop" class="dropzone" role="button" tabindex="0" aria-label="送るファイルを選ぶ">
+          <span class="btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>送るファイルを選ぶ</span>
+          <span class="hint">または、ここにドラッグ＆ドロップ（複数可）</span>
           <input type="file" id="qFileIn" multiple hidden>
         </div>
       </div>
       <div id="qSendRun" class="hidden">
         <p class="step" id="qSendTitle">相手のカメラにこの画面を向けてください<small id="qSendInfo"></small></p>
-        <div class="anim"><canvas id="qAnim"></canvas></div>
+        <div class="anim"><canvas id="qAnim" role="img" aria-label="転送用のQRコード（連続表示）"></canvas></div>
         <div class="ctl">
-          <span>速さ</span><input type="range" id="qFps" min="2" max="15" step="1" value="6"><span id="qFpsV">6/秒</span>
-          <span>密度</span><select id="qDens"><option value="10">低（読み取りやすい）</option><option value="14" selected>標準</option><option value="18">高（速いが読み取りにくい）</option></select><span></span>
+          <label for="qFps">速さ</label><input type="range" id="qFps" min="2" max="15" step="1" value="6"><output id="qFpsV" for="qFps">6/秒</output>
+          <label for="qDens">密度</label><select id="qDens"><option value="10">低（読み取りやすい）</option><option value="14" selected>標準</option><option value="18">高（速いが読み取りにくい）</option></select><span></span>
         </div>
-        <div class="status" id="qSendStat">—</div>
-        <p class="notes" style="margin:8px 2px 0">相手側で「受信完了」になるまで表示を続けてください。読み取りにくいときは、速さを下げるか密度を「低」に、画面を明るくしてください。</p>
+        <div class="status" id="qSendStat" role="status">—</div>
+        <p class="notes">相手側で「受信完了」になるまで表示を続けてください。読み取りにくいときは、速さを下げるか密度を「低」にし、画面を明るくしてください。</p>
       </div>
-      <div class="row"><button class="btn sub small" id="qPause" disabled>一時停止</button><button class="btn sub small" id="qBack">最初に戻る</button></div>
+      <div class="row"><button class="btn sub small" id="qPause" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14"/><path d="M15 5v14"/></svg><span>一時停止</span></button><button class="btn sub small" id="qBack"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>最初に戻る</button></div>
     </div>
 
     <div id="qRecv" class="card hidden">
       <p class="step">相手の画面のQRをカメラに映してください<small>枠いっぱいに、まっすぐ映すと速くなります。</small></p>
       <div class="scan"><video id="qVideo" playsinline muted></video><div class="frame"></div><div class="msg" id="qScanMsg">カメラを起動中…</div></div>
-      <div class="bar" style="height:8px;margin-top:12px"><i id="qBar"></i></div>
-      <div class="status" id="qRecvStat">待機中…</div>
-      <ul id="qList" class="flist"></ul>
-      <div class="row"><button class="btn sub small" id="qBack2">最初に戻る</button></div>
+      <div class="bar lg" role="progressbar" aria-label="受信の進み具合"><i id="qBar"></i></div>
+      <div class="status" id="qRecvStat" role="status">待機中…</div>
+      <ul id="qList" class="flist" data-empty="受信が終わると、ここにファイルが表示されます。"></ul>
+      <div class="row"><button class="btn sub small" id="qBack2"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>最初に戻る</button></div>
     </div>
   </div>
 
-  <div id="modeNet" class="hidden">
-  <p class="notes" style="margin:10px 2px 0">2台を同じWi‑Fiにつなぐか、片方のスマホのテザリング（インターネット共有）にもう一方をつなぎます。インターネットにつながっている必要はなく、データ通信量もかかりません。QR転送よりずっと速く、大きなファイルも送れます。</p>
+  <div id="modeNet" class="hidden" role="tabpanel" aria-labelledby="tabNet">
+  <p class="notes">2台を同じWi‑Fiにつなぐか、片方のスマホのテザリング（インターネット共有）にもう一方をつなぎます。インターネットにつながっている必要はなく、データ通信量もかかりません。QR転送よりずっと速く、大きなファイルも送れます。</p>
   <!-- ===== 接続 ===== -->
   <section id="connectSec">
     <h2>1. 接続する</h2>
     <div id="pick" class="choices">
-      <button class="choice" id="btnHost"><b><span class="n">A</span>接続を始める</b><span>こちらにQRを表示します。もう一方の端末は「B」を選んでください。</span></button>
-      <button class="choice" id="btnGuest"><b><span class="n">B</span>相手のQRを読み取る</b><span>相手の端末で「A」を押して表示されたQRを読み取ります。</span></button>
+      <button class="choice" id="btnHost"><span class="ico"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01"/><path d="M14 21h.01"/><path d="M17 21h4v-4"/></svg></span><span><b>A　接続を始める</b><span class="d">こちらにQRを表示します。もう一方の端末は「B」を選んでください。</span></span></button>
+      <button class="choice" id="btnGuest"><span class="ico"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg></span><span><b>B　相手のQRを読み取る</b><span class="d">相手の端末で「A」を押して表示されたQRを読み取ります。</span></span></button>
     </div>
 
     <div id="flow" class="card hidden">
       <div class="grid2">
         <div id="showPane" class="hidden">
           <p class="step" id="showTitle">このQRを相手に読み取ってもらう<small id="showSub"></small></p>
-          <div class="qrbox"><canvas id="qr"></canvas></div>
+          <div class="qrbox"><canvas id="qr" role="img" aria-label="接続用のQRコード"></canvas></div>
           <details><summary>QRが使えないとき（コードで渡す）</summary>
-            <p class="notes" style="margin:6px 0">このコードを相手の「コードを貼り付け」欄へ入れても接続できます。</p>
-            <textarea id="codeOut" rows="3" readonly></textarea>
-            <div class="row"><button class="btn sub small" id="btnCopy">コピー</button></div>
+            <p class="notes" style="margin-top:0">このコードを相手の「コードを貼り付け」欄へ入れても接続できます。</p>
+            <textarea id="codeOut" rows="3" readonly aria-label="接続コード"></textarea>
+            <div class="row"><button class="btn sub small" id="btnCopy"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span>コードをコピー</span></button></div>
           </details>
         </div>
         <div id="scanPane" class="hidden">
           <p class="step" id="scanTitle">相手のQRを読み取る<small id="scanSub"></small></p>
           <div class="scan" id="scanBox"><video id="video" playsinline muted></video><div class="frame"></div><div class="msg" id="scanMsg">カメラを起動中…</div></div>
           <div class="row">
-            <label class="btn sub small">写真から読み取る<input type="file" id="photo" accept="image/*" capture="environment" hidden></label>
+            <label class="btn sub small" tabindex="0" id="photoLbl"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>写真から読み取る<input type="file" id="photo" accept="image/*" capture="environment" hidden></label>
           </div>
           <details><summary>コードを貼り付け</summary>
-            <textarea id="codeIn" rows="3" placeholder="相手のコードを貼り付け"></textarea>
-            <div class="row"><button class="btn sub small" id="btnCodeIn">このコードで接続</button></div>
+            <textarea id="codeIn" rows="3" placeholder="相手のコードを貼り付け" aria-label="相手の接続コード"></textarea>
+            <div class="row"><button class="btn sub small" id="btnCodeIn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>このコードで接続</button></div>
           </details>
         </div>
       </div>
-      <div id="status" class="status">準備中…</div>
-      <div class="row"><button class="btn sub small" id="btnReset">最初からやり直す</button></div>
+      <div id="status" class="status" role="status">準備中…</div>
+      <div class="row"><button class="btn sub small" id="btnReset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>最初からやり直す</button></div>
     </div>
   </section>
 
@@ -181,19 +236,19 @@
     <div class="card peer">
       <span class="dot" id="peerDot"></span>
       <div class="who"><span id="peerName">相手の端末</span><small id="peerState">接続中</small></div>
-      <button class="btn sub small" id="btnClose">切断</button>
+      <button class="btn sub small" id="btnClose"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg><span>切断</span></button>
     </div>
-    <div style="height:12px"></div>
-    <div id="drop">
-      <strong>ファイルを選んで送信</strong>
-      <span>タップして選択／ここにドラッグ＆ドロップ（複数・どの形式でも可）</span>
+    <div style="height:var(--sp-3)"></div>
+    <div id="drop" class="dropzone" role="button" tabindex="0" aria-label="ファイルを選んで送信">
+      <span class="btn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>ファイルを選んで送信</span>
+      <span class="hint">または、ここにドラッグ＆ドロップ（複数・どの形式でも可）</span>
       <input type="file" id="fileIn" multiple hidden>
     </div>
     <div class="row" style="align-items:stretch">
-      <textarea id="msgIn" class="msg" rows="1" placeholder="テキストやURLを送る" style="flex:1"></textarea>
-      <button class="btn" id="btnSendText">送信</button>
+      <textarea id="msgIn" class="msg" rows="1" placeholder="テキストやURLを送る" aria-label="送るテキスト" style="flex:1"></textarea>
+      <button class="btn sub" id="btnSendText"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>テキストを送信</span></button>
     </div>
-    <ul id="list" class="flist"></ul>
+    <ul id="list" class="flist" data-empty="まだやり取りはありません。上の枠からファイルを選ぶと、すぐに送信が始まります。"></ul>
   </section>
   </div>
 
@@ -203,10 +258,10 @@
     <li><b>Wi‑Fi／テザリング</b>：一方で「A 接続を始める」、もう一方で「B 相手のQRを読み取る」を押し、表示されたQRをお互いに読み取ると接続されます。インターネット回線は不要です。</li>
     <li>どちらの方式も、データは端末どうしだけでやり取りされ、外部のサーバーには一切送信しません。</li>
     <li>QRで転送は、テキスト・書類・写真など数MBまでが現実的です。動画など大きなファイルはWi‑Fi／テザリングを使ってください。</li>
-    <li>受信したファイルは「保存」で端末に保存します。転送中は画面を閉じたり、アプリを切り替えたりしないでください。</li>
+    <li>受信したファイルは「ファイルを保存」で端末に保存します。転送中は画面を閉じたり、アプリを切り替えたりしないでください。</li>
   </ul>
 </main>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 /* Minimal QR encoder / decoder (no dependencies). */
@@ -703,12 +758,12 @@ const QR = (() => {
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
+const ICON = {"send": "<path d=\"M12 15V3\"/><path d=\"m7 8 5-5 5 5\"/><path d=\"M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4\"/>", "recv": "<path d=\"M12 3v12\"/><path d=\"m7 10 5 5 5-5\"/><path d=\"M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4\"/>", "qr": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><path d=\"M14 14h3v3h-3z\"/><path d=\"M21 14v.01\"/><path d=\"M14 21h.01\"/><path d=\"M17 21h4v-4\"/>", "wifi": "<path d=\"M2 9a15 15 0 0 1 20 0\"/><path d=\"M5 12.5a10 10 0 0 1 14 0\"/><path d=\"M8.5 16a5 5 0 0 1 7 0\"/><path d=\"M12 20h.01\"/>", "camera": "<path d=\"M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z\"/><circle cx=\"12\" cy=\"13.5\" r=\"3.5\"/>", "image": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"9\" cy=\"10\" r=\"2\"/><path d=\"m21 16-5-5-9 9\"/>", "copy": "<rect x=\"8\" y=\"8\" width=\"13\" height=\"13\" rx=\"2\"/><path d=\"M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3\"/>", "check": "<path d=\"m5 12 5 5 9-10\"/>", "file": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5\"/>", "pause": "<path d=\"M9 5v14\"/><path d=\"M15 5v14\"/>", "play": "<path d=\"M7 4.5v15l12-7.5z\"/>", "back": "<path d=\"M3 12a9 9 0 1 0 3-6.7L3 8\"/><path d=\"M3 3v5h5\"/>", "close": "<path d=\"M6 6l12 12\"/><path d=\"M18 6 6 18\"/>", "msg": "<path d=\"M4 5h16v11H9l-5 4z\"/>", "key": "<path d=\"M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z\"/><path d=\"M9 12h6\"/><path d=\"M12 9v6\"/>"};
+const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+
 const toastEl = $('toast'); let toastT;
 function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2600); }
-function setStatus(msg, kind = '') { const s = $('status'); s.textContent = msg; s.className = 'status' + (kind ? ' ' + kind : ''); }
 const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
-
-// ---------- 信号データ（SDP）を短く符号化 ----------
 const B45 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 function b45enc(u8) {
   let s = '';
@@ -728,8 +783,15 @@ function b45dec(s) {
   }
   return new Uint8Array(out);
 }
+
+let wakeLock = null;
+async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
+function releaseWake() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => { if (wakeLock && document.visibilityState === 'visible') keepAwake(); });
+
 const b64urlEnc = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64urlDec = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+function setStatus(msg, kind = '') { const s = $('status'); s.textContent = msg; s.className = 'status' + (kind ? ' ' + kind : ''); }
 
 function parseSdp(sdp) {
   const get = re => { const m = sdp.match(re); return m ? m[1] : null; };
@@ -806,7 +868,7 @@ function decodeCode(text) {
 }
 
 // ---------- WebRTC ----------
-let pc = null, dc = null, role = null, sid = null, connected = false, connTimer = null, wakeLock = null;
+let pc = null, dc = null, role = null, sid = null, connected = false, connTimer = null;
 function newPeer() {
   pc = new RTCPeerConnection({ iceServers: [] });
   dc = pc.createDataChannel('ft', { negotiated: true, id: 0, ordered: true });
@@ -955,208 +1017,6 @@ function makeScanner(video, msgEl, onResult, delay) {
   }
   return { start, stop };
 }
-const scanner = makeScanner($('video'), $('scanMsg'), t => onCode(t), 120);
-function decodeImageFile(file) {
-  return new Promise(res => {
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = async () => {
-      URL.revokeObjectURL(url);
-      const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
-      if ('BarcodeDetector' in window) { try { const d = new BarcodeDetector({ formats: ['qr_code'] }); const c = await d.detect(img); if (c.length) return res(c[0].rawValue); } catch {} }
-      for (const max of [800, 1200, 1600, 500]) {
-        const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
-        cv.width = w; cv.height = h; ctx.drawImage(img, 0, 0, w, h);
-        const r = QR.decodeImage(ctx.getImageData(0, 0, w, h).data, w, h); if (r) return res(r);
-      }
-      res(null);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
-    img.src = url;
-  });
-}
-
-// ---------- 画面遷移 ----------
-function openFlow() { $('pick').classList.add('hidden'); $('flow').classList.remove('hidden'); $('showPane').classList.add('hidden'); $('scanPane').classList.add('hidden'); }
-function resetAll() {
-  scanner.stop(); clearTimeout(connTimer);
-  try { dc && dc.close(); } catch {} try { pc && pc.close(); } catch {}
-  pc = dc = null; role = null; sid = null; connected = false; handling = false;
-  sendQueue.length = 0; sending = false; cur = null;
-  $('flow').classList.add('hidden'); $('pick').classList.remove('hidden');
-  $('connectSec').classList.remove('hidden'); $('xferSec').classList.add('hidden');
-  $('codeIn').value = '';
-  releaseWake();
-}
-function deviceName() {
-  const u = navigator.userAgent;
-  if (/iPhone/.test(u)) return 'iPhone'; if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'iPad';
-  if (/Android/.test(u)) return /Mobile/.test(u) ? 'Androidスマホ' : 'Androidタブレット';
-  if (/Windows/.test(u)) return 'Windows PC'; if (/Macintosh/.test(u)) return 'Mac'; if (/CrOS/.test(u)) return 'Chromebook'; if (/Linux/.test(u)) return 'Linux PC';
-  return '相手の端末';
-}
-async function keepAwake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
-function releaseWake() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
-document.addEventListener('visibilitychange', () => { if (connected && document.visibilityState === 'visible') keepAwake(); });
-
-function onOpen() {
-  connected = true; clearTimeout(connTimer); scanner.stop();
-  dc.bufferedAmountLowThreshold = 1 << 20;
-  dc.send(JSON.stringify({ t: 'hello', name: deviceName() }));
-  $('connectSec').classList.add('hidden'); $('xferSec').classList.remove('hidden');
-  $('peerDot').classList.remove('off'); $('peerState').textContent = '接続中（直接通信）'; $('btnClose').textContent = '切断';
-  keepAwake();
-  toast('接続しました');
-}
-function onLost(msg) {
-  if (!connected) return;
-  connected = false;
-  $('peerDot').classList.add('off'); $('peerState').textContent = msg + '。再接続するには「最初から」を押してください。';
-  $('btnClose').textContent = '最初から';
-  if (cur) { cur.el.st.textContent = '中断されました'; cur.el.st.classList.add('err'); cur = null; }
-  for (const it of sendQueue) { it.el.st.textContent = '送信できませんでした'; it.el.st.classList.add('err'); }
-  sendQueue.length = 0;
-  releaseWake();
-}
-
-// ---------- 転送 ----------
-let nextId = 1, sendQueue = [], sending = false, cur = null;
-function addItem(dir, name, sub, isText) {
-  const li = document.createElement('li');
-  li.innerHTML = `<div class="dir ${dir}">${dir === 'up' ? '↑' : '↓'}</div><div class="info"><div class="${isText ? 'text' : 'name'}"></div><div class="st"></div>${isText ? '' : '<div class="bar"><i></i></div>'}</div>`;
-  const el = { li, name: li.querySelector(isText ? '.text' : '.name'), st: li.querySelector('.st'), bar: li.querySelector('.bar') };
-  el.name.textContent = name; el.st.textContent = sub;
-  $('list').prepend(li);
-  return el;
-}
-function setProg(el, done, total, t0) {
-  const pct = total ? done / total * 100 : 100;
-  if (el.bar) el.bar.firstChild.style.width = pct.toFixed(1) + '%';
-  const sec = (performance.now() - t0) / 1000, sp = sec > 0.3 ? done / sec : 0;
-  el.st.textContent = `${fmtSize(done)} / ${fmtSize(total)}（${pct.toFixed(0)}%）` + (sp ? ` ・ ${fmtSize(sp)}/s` : '');
-}
-function queueFiles(files) {
-  if (!connected) { toast('まだ接続されていません'); return; }
-  for (const f of files) {
-    const it = { id: nextId++, file: f };
-    it.el = addItem('up', f.name, `${fmtSize(f.size)} ・ 送信待ち`);
-    sendQueue.push(it);
-  }
-  pump();
-}
-const waitLow = () => new Promise(r => { const h = () => { dc.removeEventListener('bufferedamountlow', h); clearInterval(iv); r(); }; const iv = setInterval(() => { if (!dc || dc.readyState !== 'open' || dc.bufferedAmount <= dc.bufferedAmountLowThreshold) h(); }, 200); dc.addEventListener('bufferedamountlow', h); });
-const pendingAck = new Map();
-async function pump() {
-  if (sending) return; sending = true;
-  try {
-    while (sendQueue.length && connected) {
-      const it = sendQueue[0], f = it.file, el = it.el;
-      dc.send(JSON.stringify({ t: 'file', id: it.id, name: f.name, size: f.size, mime: f.type || '' }));
-      const max = (pc.sctp && pc.sctp.maxMessageSize) || 65536, CH = Math.min(65536, max);
-      const t0 = performance.now(); let off = 0, lastUi = 0;
-      while (off < f.size) {
-        const buf = await f.slice(off, off + 4 * 1048576).arrayBuffer();
-        for (let p = 0; p < buf.byteLength; p += CH) {
-          if (!connected || dc.readyState !== 'open') throw new Error('closed');
-          if (dc.bufferedAmount > 8 * 1048576) await waitLow();
-          dc.send(buf.slice(p, p + CH));
-        }
-        off += buf.byteLength;
-        const now = performance.now();
-        if (now - lastUi > 200) { lastUi = now; setProg(el, Math.max(0, off - dc.bufferedAmount), f.size, t0); }
-      }
-      dc.send(JSON.stringify({ t: 'done', id: it.id }));
-      sendQueue.shift();
-      el.st.textContent = '相手の受信完了を待っています…';
-      pendingAck.set(it.id, { el, size: f.size, t0 });
-    }
-  } catch (e) { /* 切断時は onLost で表示 */ }
-  sending = false;
-}
-function onMessage(ev) {
-  const d = ev.data;
-  if (typeof d !== 'string') {
-    if (!cur) return;
-    cur.parts.push(d); cur.got += d.byteLength;
-    const now = performance.now();
-    if (now - cur.lastUi > 200) { cur.lastUi = now; setProg(cur.el, cur.got, cur.size, cur.t0); }
-    return;
-  }
-  let m; try { m = JSON.parse(d); } catch { return; }
-  if (m.t === 'hello') { $('peerName').textContent = String(m.name || '相手の端末').slice(0, 40); }
-  else if (m.t === 'file') {
-    cur = { id: m.id, name: String(m.name || 'file'), size: +m.size || 0, mime: String(m.mime || ''), parts: [], got: 0, t0: performance.now(), lastUi: 0 };
-    cur.el = addItem('down', cur.name, `${fmtSize(cur.size)} ・ 受信中`);
-  } else if (m.t === 'done') {
-    if (!cur || cur.id !== m.id) return;
-    const c = cur; cur = null;
-    const blob = new Blob(c.parts, { type: c.mime || 'application/octet-stream' }); c.parts = null;
-    dc.send(JSON.stringify({ t: 'ack', id: m.id, size: blob.size }));
-    finishRecv(c, blob);
-  } else if (m.t === 'ack') {
-    const p = pendingAck.get(m.id); if (!p) return; pendingAck.delete(m.id);
-    if (p.el.bar) { p.el.bar.firstChild.style.width = '100%'; p.el.bar.classList.add('done'); }
-    const sec = (performance.now() - p.t0) / 1000;
-    p.el.st.textContent = `${fmtSize(p.size)} ・ 送信完了` + (sec > 0.3 ? `（${fmtSize(p.size / sec)}/s）` : '');
-  } else if (m.t === 'text') {
-    const el = addItem('down', String(m.text), '受信したテキスト', true);
-    const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '4px';
-    const cp = document.createElement('button'); cp.className = 'btn sub small'; cp.textContent = 'コピー';
-    cp.onclick = () => copyText(String(m.text));
-    row.append(cp); el.li.querySelector('.info').append(row);
-  }
-}
-function finishRecv(c, blob) {
-  const el = c.el, url = URL.createObjectURL(blob);
-  if (el.bar) { el.bar.firstChild.style.width = '100%'; el.bar.classList.add('done'); }
-  const sec = (performance.now() - c.t0) / 1000;
-  el.st.textContent = `${fmtSize(blob.size)} ・ 受信完了` + (sec > 0.3 ? `（${fmtSize(blob.size / sec)}/s）` : '') + (blob.size !== c.size ? ' ※サイズ不一致' : '');
-  if (blob.size !== c.size) el.st.classList.add('err');
-  if (/^image\//.test(c.mime) && blob.size < 60 * 1048576) {
-    const im = document.createElement('img'); im.className = 'thumb'; im.src = url; im.alt = '';
-    el.li.insertBefore(im, el.li.querySelector('.info'));
-  }
-  const a = document.createElement('a'); a.className = 'btn small'; a.textContent = '保存'; a.href = url; a.download = c.name;
-  el.li.append(a);
-}
-function sendText() {
-  const t = $('msgIn').value; if (!t.trim()) return;
-  if (!connected) { toast('まだ接続されていません'); return; }
-  dc.send(JSON.stringify({ t: 'text', text: t }));
-  addItem('up', t, '送信したテキスト', true);
-  $('msgIn').value = '';
-}
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); toast('コピーしました'); }
-  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.append(ta); ta.select(); try { document.execCommand('copy'); toast('コピーしました'); } catch { toast('コピーできませんでした'); } ta.remove(); }
-}
-
-// ---------- イベント ----------
-if (!window.RTCPeerConnection) {
-  $('pick').innerHTML = '<div class="status err">このブラウザはWebRTCに対応していないため使えません。Chrome / Safari / Edge / Firefox の最新版で開いてください。</div>';
-}
-$('btnHost').onclick = () => startHost();
-$('btnGuest').onclick = () => startGuest();
-$('btnReset').onclick = resetAll;
-$('btnClose').onclick = () => { if (connected && !confirm('切断しますか？')) return; resetAll(); };
-$('btnCopy').onclick = () => copyText($('codeOut').value);
-$('btnCodeIn').onclick = () => onCode($('codeIn').value);
-$('photo').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  toast('読み取り中…');
-  const r = await decodeImageFile(f);
-  if (r) onCode(r); else toast('写真からQRを読み取れませんでした');
-};
-const drop = $('drop'), fileIn = $('fileIn');
-drop.onclick = () => fileIn.click();
-fileIn.onchange = () => { queueFiles([...fileIn.files]); fileIn.value = ''; };
-['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', e => queueFiles([...e.dataTransfer.files]));
-$('btnSendText').onclick = sendText;
-$('msgIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendText(); });
-window.addEventListener('beforeunload', e => { if (connected && (sending || cur)) { e.preventDefault(); e.returnValue = ''; } });
-
-
 // =====================================================================
 // QR ストリーム転送（ネットワーク不要）
 // =====================================================================
@@ -1261,7 +1121,7 @@ async function qsStart(files) {
     qs.files = files; qs.data = await buildStream(files); qs.crc = crc32(qs.data);
   } catch (e) { $('qSendStat').textContent = 'ファイルを読み込めませんでした: ' + (e.message || e); return; }
   if (qs.data.length > 30 * 1048576) toast('かなり大きなデータです。完了まで長時間かかります');
-  qsConfigure(); qs.paused = false; $('qPause').disabled = false; $('qPause').textContent = '一時停止';
+  qsConfigure(); qs.paused = false; $('qPause').disabled = false; setPauseBtn();
   qsFrame(); qsSchedule(); keepAwake();
 }
 function qsStop() { clearInterval(qs.timer); qs.timer = null; qs.data = null; qs.files = null; qs.blocks = null; }
@@ -1293,7 +1153,7 @@ function qrOnFrame(text) {
   else if (now - R.lastUi > 250) {
     R.lastUi = now;
     const pct = R.known / R.N * 100, sec = (now - R.t0) / 1000, rate = R.known * R.bs / Math.max(sec, 0.5);
-    $('qBar').style.width = pct.toFixed(1) + '%';
+    $('qBar').style.width = pct.toFixed(1) + '%'; $('qBar').parentNode.setAttribute('aria-valuenow', Math.round(pct));
     $('qRecvStat').textContent = `受信中 ${pct.toFixed(0)}%（${R.known}/${R.N}ブロック・読み取り ${R.frames}コマ）` + (sec > 3 ? `・${fmtSize(rate)}/s` : '');
   }
 }
@@ -1326,10 +1186,10 @@ async function qrFinish(R) {
   $('qRecvStat').textContent = `受信完了（${files.length}個・${Math.round(sec)}秒）。送信側の表示を止めてください。`; $('qRecvStat').className = 'status ok';
   for (const f of files) {
     const li = document.createElement('li'), url = URL.createObjectURL(f.blob);
-    li.innerHTML = '<div class="dir down">↓</div><div class="info"><div class="name"></div><div class="st"></div></div>';
+    li.innerHTML = '<div class="dir down" title="受信">' + ic('recv') + '</div><div class="info"><div class="name"></div><div class="st"></div></div>';
     li.querySelector('.name').textContent = f.name; li.querySelector('.st').textContent = fmtSize(f.size);
     if (/^image\//.test(f.mime)) { const im = document.createElement('img'); im.className = 'thumb'; im.src = url; li.insertBefore(im, li.querySelector('.info')); }
-    const a = document.createElement('a'); a.className = 'btn small'; a.textContent = '保存'; a.href = url; a.download = f.name; li.append(a);
+    li.append(saveLink(url, f.name));
     $('qList').append(li);
   }
   toast('受信しました');
@@ -1346,26 +1206,254 @@ $('qBtnSend').onclick = () => { $('qPick').classList.add('hidden'); $('qPickH').
 $('qBtnRecv').onclick = async () => { $('qPick').classList.add('hidden'); $('qPickH').classList.add('hidden'); $('qRecv').classList.remove('hidden'); qrReset(); keepAwake(); await qScanner.start(); };
 $('qBack').onclick = qHome; $('qBack2').onclick = qHome;
 const qDrop = $('qDrop'), qFileIn = $('qFileIn');
-qDrop.onclick = () => qFileIn.click();
+qDrop.onclick = e => { if (e.target !== qFileIn) qFileIn.click(); };
 qFileIn.onchange = () => { const f = [...qFileIn.files]; qFileIn.value = ''; qsStart(f); };
-['dragenter', 'dragover'].forEach(ev => qDrop.addEventListener(ev, e => { e.preventDefault(); qDrop.style.borderColor = 'var(--accent)'; }));
-['dragleave', 'drop'].forEach(ev => qDrop.addEventListener(ev, e => { e.preventDefault(); qDrop.style.borderColor = ''; }));
+['dragenter', 'dragover'].forEach(ev => qDrop.addEventListener(ev, e => { e.preventDefault(); qDrop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => qDrop.addEventListener(ev, e => { e.preventDefault(); qDrop.classList.remove('over'); }));
 qDrop.addEventListener('drop', e => qsStart([...e.dataTransfer.files]));
 $('qFps').oninput = e => { qs.fps = +e.target.value; $('qFpsV').textContent = qs.fps + '/秒'; qsSchedule(); };
 $('qDens').onchange = e => { qs.ver = +e.target.value; qsConfigure(); qsFrame(); qsSchedule(); };
-$('qPause').onclick = () => { qs.paused = !qs.paused; $('qPause').textContent = qs.paused ? '再開' : '一時停止'; qsSchedule(); };
+function setPauseBtn() { $('qPause').innerHTML = ic(qs.paused ? 'play' : 'pause') + `<span>${qs.paused ? '再開' : '一時停止'}</span>`; }
+$('qPause').onclick = () => { qs.paused = !qs.paused; setPauseBtn(); qsSchedule(); };
+
+
+// =====================================================================
+// Wi‑Fi／テザリング（WebRTC 直接通信）の画面と転送
+// =====================================================================
+const scanner = makeScanner($('video'), $('scanMsg'), t => onCode(t), 120);
+function decodeImageFile(file) {
+  return new Promise(res => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = async () => {
+      URL.revokeObjectURL(url);
+      const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+      if ('BarcodeDetector' in window) { try { const d = new BarcodeDetector({ formats: ['qr_code'] }); const c = await d.detect(img); if (c.length) return res(c[0].rawValue); } catch {} }
+      for (const max of [800, 1200, 1600, 500]) {
+        const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+        cv.width = w; cv.height = h; ctx.drawImage(img, 0, 0, w, h);
+        const r = QR.decodeImage(ctx.getImageData(0, 0, w, h).data, w, h); if (r) return res(r);
+      }
+      res(null);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+    img.src = url;
+  });
+}
+
+// ---------- 画面遷移 ----------
+function openFlow() { $('pick').classList.add('hidden'); $('flow').classList.remove('hidden'); $('showPane').classList.add('hidden'); $('scanPane').classList.add('hidden'); }
+function resetAll() {
+  scanner.stop(); clearTimeout(connTimer);
+  try { dc && dc.close(); } catch {} try { pc && pc.close(); } catch {}
+  pc = dc = null; role = null; sid = null; connected = false; handling = false;
+  sendQueue.length = 0; sending = false; cur = null;
+  $('flow').classList.add('hidden'); $('pick').classList.remove('hidden');
+  $('connectSec').classList.remove('hidden'); $('xferSec').classList.add('hidden');
+  $('codeIn').value = '';
+  releaseWake();
+}
+function deviceName() {
+  const u = navigator.userAgent;
+  if (/iPhone/.test(u)) return 'iPhone'; if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(u)) return /Mobile/.test(u) ? 'Androidスマホ' : 'Androidタブレット';
+  if (/Windows/.test(u)) return 'Windows PC'; if (/Macintosh/.test(u)) return 'Mac'; if (/CrOS/.test(u)) return 'Chromebook'; if (/Linux/.test(u)) return 'Linux PC';
+  return '相手の端末';
+}
+
+function onOpen() {
+  connected = true; clearTimeout(connTimer); scanner.stop();
+  dc.bufferedAmountLowThreshold = 1 << 20;
+  dc.send(JSON.stringify({ t: 'hello', name: deviceName() }));
+  $('connectSec').classList.add('hidden'); $('xferSec').classList.remove('hidden');
+  $('peerDot').classList.remove('off'); $('peerState').textContent = '接続中（直接通信）'; $('btnClose').querySelector('span').textContent = '切断';
+  keepAwake();
+  toast('接続しました');
+}
+function onLost(msg) {
+  if (!connected) return;
+  connected = false;
+  $('peerDot').classList.add('off'); $('peerState').textContent = msg + '。再接続するには「最初から」を押してください。';
+  $('btnClose').querySelector('span').textContent = '最初から';
+  if (cur) { cur.el.st.textContent = '中断されました'; cur.el.st.classList.add('err'); cur = null; }
+  for (const it of sendQueue) { it.el.st.textContent = '送信できませんでした'; it.el.st.classList.add('err'); }
+  sendQueue.length = 0;
+  releaseWake();
+}
+
+// ---------- 転送 ----------
+let nextId = 1, sendQueue = [], sending = false, cur = null;
+function addItem(dir, name, sub, isText) {
+  const li = document.createElement('li');
+  li.innerHTML = `<div class="dir ${dir}" title="${dir === 'up' ? '送信' : '受信'}">${ic(dir === 'up' ? 'send' : 'recv')}</div><div class="info"><div class="${isText ? 'text' : 'name'}"></div><div class="st"></div>${isText ? '' : '<div class="bar"><i></i></div>'}</div>`;
+  const el = { li, name: li.querySelector(isText ? '.text' : '.name'), st: li.querySelector('.st'), bar: li.querySelector('.bar') };
+  el.name.textContent = name; el.st.textContent = sub;
+  $('list').prepend(li);
+  return el;
+}
+function setProg(el, done, total, t0) {
+  const pct = total ? done / total * 100 : 100;
+  if (el.bar) el.bar.firstChild.style.width = pct.toFixed(1) + '%';
+  const sec = (performance.now() - t0) / 1000, sp = sec > 0.3 ? done / sec : 0;
+  el.st.textContent = `${fmtSize(done)} / ${fmtSize(total)}（${pct.toFixed(0)}%）` + (sp ? ` ・ ${fmtSize(sp)}/s` : '');
+}
+function queueFiles(files) {
+  if (!connected) { toast('まだ接続されていません'); return; }
+  for (const f of files) {
+    const it = { id: nextId++, file: f };
+    it.el = addItem('up', f.name, `${fmtSize(f.size)} ・ 送信待ち`);
+    sendQueue.push(it);
+  }
+  pump();
+}
+const waitLow = () => new Promise(r => { const h = () => { dc.removeEventListener('bufferedamountlow', h); clearInterval(iv); r(); }; const iv = setInterval(() => { if (!dc || dc.readyState !== 'open' || dc.bufferedAmount <= dc.bufferedAmountLowThreshold) h(); }, 200); dc.addEventListener('bufferedamountlow', h); });
+const pendingAck = new Map();
+async function pump() {
+  if (sending) return; sending = true;
+  try {
+    while (sendQueue.length && connected) {
+      const it = sendQueue[0], f = it.file, el = it.el;
+      dc.send(JSON.stringify({ t: 'file', id: it.id, name: f.name, size: f.size, mime: f.type || '' }));
+      const max = (pc.sctp && pc.sctp.maxMessageSize) || 65536, CH = Math.min(65536, max);
+      const t0 = performance.now(); let off = 0, lastUi = 0;
+      while (off < f.size) {
+        const buf = await f.slice(off, off + 4 * 1048576).arrayBuffer();
+        for (let p = 0; p < buf.byteLength; p += CH) {
+          if (!connected || dc.readyState !== 'open') throw new Error('closed');
+          if (dc.bufferedAmount > 8 * 1048576) await waitLow();
+          dc.send(buf.slice(p, p + CH));
+        }
+        off += buf.byteLength;
+        const now = performance.now();
+        if (now - lastUi > 200) { lastUi = now; setProg(el, Math.max(0, off - dc.bufferedAmount), f.size, t0); }
+      }
+      dc.send(JSON.stringify({ t: 'done', id: it.id }));
+      sendQueue.shift();
+      el.st.textContent = '相手の受信完了を待っています…';
+      pendingAck.set(it.id, { el, size: f.size, t0 });
+    }
+  } catch (e) { /* 切断時は onLost で表示 */ }
+  sending = false;
+}
+function onMessage(ev) {
+  const d = ev.data;
+  if (typeof d !== 'string') {
+    if (!cur) return;
+    cur.parts.push(d); cur.got += d.byteLength;
+    const now = performance.now();
+    if (now - cur.lastUi > 200) { cur.lastUi = now; setProg(cur.el, cur.got, cur.size, cur.t0); }
+    return;
+  }
+  let m; try { m = JSON.parse(d); } catch { return; }
+  if (m.t === 'hello') { $('peerName').textContent = String(m.name || '相手の端末').slice(0, 40); }
+  else if (m.t === 'file') {
+    cur = { id: m.id, name: String(m.name || 'file'), size: +m.size || 0, mime: String(m.mime || ''), parts: [], got: 0, t0: performance.now(), lastUi: 0 };
+    cur.el = addItem('down', cur.name, `${fmtSize(cur.size)} ・ 受信中`);
+  } else if (m.t === 'done') {
+    if (!cur || cur.id !== m.id) return;
+    const c = cur; cur = null;
+    const blob = new Blob(c.parts, { type: c.mime || 'application/octet-stream' }); c.parts = null;
+    dc.send(JSON.stringify({ t: 'ack', id: m.id, size: blob.size }));
+    finishRecv(c, blob);
+  } else if (m.t === 'ack') {
+    const p = pendingAck.get(m.id); if (!p) return; pendingAck.delete(m.id);
+    if (p.el.bar) { p.el.bar.firstChild.style.width = '100%'; p.el.bar.classList.add('done'); }
+    const sec = (performance.now() - p.t0) / 1000;
+    p.el.st.textContent = `${fmtSize(p.size)} ・ 送信完了` + (sec > 0.3 ? `（${fmtSize(p.size / sec)}/s）` : '');
+  } else if (m.t === 'text') {
+    const el = addItem('down', String(m.text), '受信したテキスト', true);
+    const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '4px';
+    const cp = document.createElement('button'); cp.className = 'btn sub small'; cp.innerHTML = ic('copy') + '<span>テキストをコピー</span>';
+    cp.onclick = () => copyText(String(m.text), cp);
+    row.append(cp); el.li.querySelector('.info').append(row);
+  }
+}
+function saveLink(url, name) {
+  const a = document.createElement('a'); a.className = 'btn sub small'; a.href = url; a.download = name;
+  a.innerHTML = ic('recv') + '<span>ファイルを保存</span>';
+  a.addEventListener('click', () => flash(a, '保存しました'));
+  return a;
+}
+function flash(btn, msg) {
+  const sp = btn.querySelector('span'); if (!sp) return;
+  if (!btn.dataset.label) btn.dataset.label = sp.textContent, btn.dataset.icon = btn.querySelector('svg').outerHTML;
+  clearTimeout(btn._t);
+  btn.querySelector('svg').outerHTML = ic('check'); sp.textContent = msg; btn.classList.add('done');
+  btn._t = setTimeout(() => { btn.querySelector('svg').outerHTML = btn.dataset.icon; sp.textContent = btn.dataset.label; btn.classList.remove('done'); }, 1600);
+}
+function finishRecv(c, blob) {
+  const el = c.el, url = URL.createObjectURL(blob);
+  if (el.bar) { el.bar.firstChild.style.width = '100%'; el.bar.classList.add('done'); }
+  const sec = (performance.now() - c.t0) / 1000;
+  el.st.textContent = `${fmtSize(blob.size)} ・ 受信完了` + (sec > 0.3 ? `（${fmtSize(blob.size / sec)}/s）` : '') + (blob.size !== c.size ? ' ※サイズ不一致' : '');
+  if (blob.size !== c.size) el.st.classList.add('err');
+  if (/^image\//.test(c.mime) && blob.size < 60 * 1048576) {
+    const im = document.createElement('img'); im.className = 'thumb'; im.src = url; im.alt = '';
+    el.li.insertBefore(im, el.li.querySelector('.info'));
+  }
+  const a = saveLink(url, c.name);
+  el.li.append(a);
+}
+function sendText() {
+  const t = $('msgIn').value; if (!t.trim()) return;
+  if (!connected) { toast('まだ接続されていません'); return; }
+  dc.send(JSON.stringify({ t: 'text', text: t }));
+  addItem('up', t, '送信したテキスト', true);
+  $('msgIn').value = ''; flash($('btnSendText'), '送信しました');
+}
+async function copyText(t, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; }
+  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.append(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove(); }
+  if (ok && btn) flash(btn, 'コピーしました'); else toast(ok ? 'コピーしました' : 'コピーできませんでした');
+}
+
+// ---------- イベント ----------
+if (!window.RTCPeerConnection) {
+  $('pick').innerHTML = '<div class="status err">このブラウザはWebRTCに対応していないため、Wi‑Fi／テザリング方式は使えません。QRで転送をお使いください。</div>';
+}
+$('btnHost').onclick = () => startHost();
+$('btnGuest').onclick = () => startGuest();
+$('btnReset').onclick = resetAll;
+$('btnClose').onclick = () => { if (connected && !confirm('切断しますか？')) return; resetAll(); };
+$('btnCopy').onclick = () => copyText($('codeOut').value, $('btnCopy'));
+$('btnCodeIn').onclick = () => onCode($('codeIn').value);
+$('photo').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  toast('読み取り中…');
+  const r = await decodeImageFile(f);
+  if (r) onCode(r); else toast('写真からQRを読み取れませんでした');
+};
+const drop = $('drop'), fileIn = $('fileIn');
+drop.onclick = e => { if (e.target !== fileIn) fileIn.click(); };
+fileIn.onchange = () => { queueFiles([...fileIn.files]); fileIn.value = ''; };
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => queueFiles([...e.dataTransfer.files]));
+$('btnSendText').onclick = sendText;
+$('msgIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendText(); });
+window.addEventListener('beforeunload', e => { if (connected && (sending || cur)) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---- タブ ----
 function setMode(m) {
-  $('tabQr').classList.toggle('on', m === 'qr'); $('tabNet').classList.toggle('on', m === 'net');
+  for (const [id, k] of [['tabQr', 'qr'], ['tabNet', 'net']]) { const t = $(id); t.setAttribute('aria-selected', String(m === k)); t.tabIndex = m === k ? 0 : -1; }
   $('modeQr').classList.toggle('hidden', m !== 'qr'); $('modeNet').classList.toggle('hidden', m !== 'net');
   if (m === 'net') qHome(); else if (!connected) resetAll();
 }
 $('tabQr').onclick = () => setMode('qr');
 $('tabNet').onclick = () => setMode('net');
+document.querySelector('.tabs').addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault(); const next = document.activeElement === $('tabQr') ? 'net' : 'qr';
+  const m = e.key === 'Home' ? 'qr' : e.key === 'End' ? 'net' : next;
+  setMode(m); $(m === 'qr' ? 'tabQr' : 'tabNet').focus();
+});
+// role=button の領域を Enter / Space で操作できるようにする
+for (const el of [$('drop'), $('qDrop'), $('photoLbl')]) el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (el.querySelector('input') || el).click(); } });
 
 // テスト用フック
-window.__ft = { qrOnFrame, lt: ltIndices, crc32, decodeCode, b45enc, pack, parseSdp, unpack, buildSdp };
+window.__ft = { qrOnFrame, qsFrame: () => qsFrame(), lt: ltIndices, crc32, decodeCode, b45enc, pack, parseSdp, unpack, buildSdp };
+
+window.addEventListener('beforeunload', e => { if (qr_ && !qr_.done && qr_.known) { e.preventDefault(); e.returnValue = ''; } });
 })();
 </script>
 </body>

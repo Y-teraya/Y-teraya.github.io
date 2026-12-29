@@ -152,6 +152,57 @@
   .outs li span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .outs .btn, #splitOut .btn { margin:0; padding:5px 12px; font-size:13px; }
   [hidden] { display:none !important; }
+  /* ===== design layer (claude/design_guide.md) ===== */
+  :root { --r-s:8px; --r-m:12px; --r-l:14px; --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
+          --tap:36px; --dur:170ms; --ease:cubic-bezier(.2,.7,.3,1); --focus:0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+          --accent-ink:#fff; --shadow-1:0 1px 2px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.08); }
+  @media (pointer:coarse) { :root { --tap:44px; } }
+  /* controls: same height, radius and motion everywhere */
+  .btn, .ic, select, input[type=text], input[type=number], .tabs button { min-height:var(--tap); transition:background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border-radius:var(--r-s); padding:0 18px; color:var(--accent-ink); }
+  .btn:not(:disabled):hover { background:color-mix(in srgb, var(--accent) 88%, #000); }
+  .btn:not(:disabled):active, .ic:not(:disabled):active { transform:scale(.97); }
+  .btn.sub:not(:disabled):hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+  .ic { min-width:var(--tap); width:auto; display:inline-flex; align-items:center; justify-content:center; gap:5px; border-radius:var(--r-s); padding:0 6px; }
+  .ic:not(:disabled):hover { background:color-mix(in srgb, var(--ink) 6%, transparent); }
+  .ic.on:not(:disabled):hover { background:var(--accent); }
+  .ic.wide { padding:0 12px; }
+  select, input[type=text], input[type=number] { border-radius:var(--r-s); padding:0 10px; }
+  /* small tools inside page cells: compact, but large enough for a finger */
+  .ocell .mtools .ic, .mcell .otools .ic, .mcell .mtools .ic { min-width:30px; min-height:30px; width:30px; height:30px; padding:0; }
+  @media (pointer:coarse) { .ocell .mtools .ic, .mcell .otools .ic, .mcell .mtools .ic { min-width:40px; min-height:40px; width:40px; height:40px; } #files .ic, #clipList .ic { min-width:44px; min-height:44px; } }
+  /* inline icons: 24-px grid, one stroke width */
+  .i24 { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+  .ocell .i24, .mcell .i24 { width:16px; height:16px; }
+  /* visible keyboard focus */
+  :focus { outline:none; }
+  :focus-visible { outline:none; box-shadow:var(--focus); }
+  .btn:focus-visible, .ic:focus-visible, .tabs button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, #drop:focus-visible, .pcell:focus-visible { box-shadow:var(--focus); }
+  input[type=checkbox]:focus-visible, input[type=radio]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; box-shadow:none; }
+  .layouts label:has(input:focus-visible) { box-shadow:var(--focus); }
+  input[type=checkbox], input[type=radio] { accent-color:var(--accent); width:18px; height:18px; }
+  /* one primary button per screen: once a result is ready, its save button leads and the build button steps back */
+  section:has(a.btn[download]:not(.sub)) button.btn:not(.sub):not(:disabled) { background:transparent; color:var(--accent); border:1px solid var(--line); }
+  section:has(a.btn[download]:not(.sub)) button.btn:not(.sub):not(:disabled):hover { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+  a.btn.done { background:var(--ok); }
+  .btn.sub.done, .ic.done { color:var(--ok); border-color:var(--ok); }
+  /* cards and surfaces */
+  .pv, #drop { border-radius:var(--r-l); }
+  #files li, .ordp { border-radius:var(--r-m); }
+  .pv { box-shadow:var(--shadow-1); }
+  .tabs button { padding:0 18px; }
+  .tabs button:not(.on):hover { background:color-mix(in srgb, var(--card) 55%, transparent); }
+  #drop { transition:border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+  #drop:hover { border-color:color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  /* status lines appear softly */
+  [id$=Status]:not(:empty) { animation:fadeIn var(--dur) var(--ease); }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(2px); } to { opacity:1; transform:none; } }
+  /* empty state: what to do next */
+  .empty { display:none; margin:var(--sp-4) 0 0; padding:var(--sp-4); border:1px dashed var(--line); border-radius:var(--r-m); color:var(--sub); font-size:14px; text-align:center; }
+  body.nofiles .empty { display:block; }
+  .empty b { color:var(--ink); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
+
   details { margin-top:30px; color:var(--sub); font-size:13px; }
   details summary { cursor:pointer; }
   details ul { padding-left:20px; margin:6px 0; }
@@ -167,7 +218,7 @@
   </div>
   <div id="pnHold" hidden></div>
   <h1>PDF 割り付け・結合・分割・トリミング・画像</h1>
-  <p class="ver">バージョン 2026-12-25 05:30</p>
+  <p class="ver">バージョン 2026-12-28 22:00</p>
   <p class="lead">ブラウザ内だけで処理し，ファイルは外部に送信されません．「画像」以外の機能はページを画像化しないので，文字や図形は劣化しません．</p>
 
   <div class="tabs" id="tabs"><button data-m="nup" class="on">割り付け</button><button data-m="merge">結合</button><button data-m="split">分割</button><button data-m="trim">トリミング</button><button data-m="img">画像</button><button data-m="erase">枠消し</button><button data-m="hide">隠し文字</button><button data-m="comp">圧縮</button></div>
@@ -282,7 +333,7 @@
       <p class="note" style="color:var(--sub);font-size:13px;margin:8px 0 0">各ページの ⠿ をドラッグするか ◀ ▶ で順番を変え，＋ でそのページのあとに空白ページ（ページ番号は付きません）を入れます．⟲ ⟳ で回転，✕ でそのページを含めない（もう一度押すと戻る）．この順番は割り付け・分割などにも使われます．</p>
       <div id="mergeGrid"></div>
       <div class="actions">
-        <button class="btn" id="mergeBtn" disabled>結合して作成</button>
+        <button class="btn" id="mergeBtn" disabled>結合して PDF を作成</button>
         <span id="mergeStatus"></span>
       </div>
     </div>
@@ -345,7 +396,7 @@
       </div>
       <div id="eWrap" style="overflow:auto;max-height:80vh;text-align:center"><canvas id="ecv" style="display:inline-block;box-shadow:0 1px 4px rgba(0,0,0,.2)"></canvas></div>
       <div class="actions">
-        <button class="btn" id="eBtn" disabled>枠を消して作成</button>
+        <button class="btn" id="eBtn" disabled>枠を消して PDF を作成</button>
         <span id="eStatus"></span>
       </div>
       <div id="eOut"></div>
@@ -396,7 +447,7 @@
         </label>
       </div>
       <div class="actions">
-        <button class="btn" id="cBtn" disabled>圧縮する</button>
+        <button class="btn" id="cBtn" disabled>圧縮して PDF を作成</button>
         <span id="cStatus"></span>
       </div>
       <ul id="cList" class="clist"></ul>
@@ -529,7 +580,7 @@
         <p class="note" id="clipEmpty">範囲を決めて「クリップに追加」を押すと，ここに覚えておきます．別のページや同じページの別の範囲も追加でき，選んでまとめて保存できます（ページを再読み込みすると消えます）．</p>
         <ul id="clipList"></ul>
         <div class="actions" id="clipActions">
-          <button class="btn" id="clipPdf" disabled>選んだクリップを 1 つの PDF に</button>
+          <button class="btn sub" id="clipPdf" disabled>選んだクリップを 1 つの PDF に保存</button>
           <button class="btn sub" id="clipZip" disabled>1 つずつ別の PDF に（ZIP）</button>
           <span id="clipStatus"></span>
         </div>
@@ -543,7 +594,7 @@
           <label><input id="tMirror" type="checkbox"> 偶数ページは左右を入れ替える（本の内側・外側）</label>
         </div>
         <div class="actions">
-          <button class="btn" id="trimBtn" disabled>対象ページをトリミングして作成</button>
+          <button class="btn sub" id="trimBtn" disabled>対象ページをトリミングして作成</button>
           <span id="batchStatus"></span>
         </div>
         <div id="batchOut" class="outrow"></div>
@@ -589,7 +640,7 @@
       <p id="splitSum" class="note"></p>
       <ul id="splitPlan" class="plan"></ul>
       <div class="actions">
-        <button class="btn" id="splitBtn" disabled>分割して作成</button>
+        <button class="btn" id="splitBtn" disabled>分割して PDF を作成</button>
         <span id="splitStatus"></span>
       </div>
       <div id="splitOut"></div>
@@ -607,7 +658,7 @@
         </div>
         <p id="cutSum" class="note" style="margin-top:10px"></p>
         <div class="actions">
-          <button class="btn" id="cutBtn" disabled>切り分けて作成</button>
+          <button class="btn" id="cutBtn" disabled>切り分けて PDF を作成</button>
           <span id="cutStatus"></span>
         </div>
       </div>
@@ -6094,9 +6145,9 @@ if (typeof document !== 'undefined') (() => {
       const mb = r.blob.size / 1048576;
       status(`${r.sheets} 枚・${mb < 10 ? mb.toFixed(1) : mb.toFixed(0)} MB・${((performance.now() - t0) / 1000).toFixed(1)} 秒` + (r.warns.length ? `（注意: ${r.warns.join('，')}）` : ''), 'ok');
       const save = document.createElement('a');
-      save.className = 'btn'; save.textContent = '保存'; save.href = outUrl; save.download = `${base}_${o.n}up_${o.paper}.pdf`;
+      save.className = 'btn'; save.textContent = 'PDF を保存'; save.href = outUrl; save.download = `${base}_${o.n}up_${o.paper}.pdf`;
       const open = document.createElement('a');
-      open.className = 'btn sub'; open.textContent = '開く'; open.href = outUrl; open.target = '_blank'; open.rel = 'noopener';
+      open.className = 'btn sub'; open.textContent = 'PDF を開く'; open.href = outUrl; open.target = '_blank'; open.rel = 'noopener';
       $('make').after(save, open);
     } catch (e) {
       console.error(e);
@@ -6245,6 +6296,8 @@ if (typeof document !== 'undefined') (() => {
   // on phones the share sheet is offered too: some browsers cannot save a file from a page opened as a local file
   const canShareFiles = (() => { try { return !!(navigator.canShare && navigator.share && matchMedia('(pointer: coarse)').matches && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] })); } catch { return false; } })();
   const linkBtn = (blob, file, label, cls = 'btn') => {
+    { const ext = file ? (file.match(/\.([a-z0-9]+)$/i) || [])[1] : blob.type === 'application/pdf' ? 'pdf' : null;
+      if (ext && (label === '保存' || label === '開く')) label = `${ext.toUpperCase()} を${label}`; }
     const u = URL.createObjectURL(blob); extraUrls.push(u);
     const a = document.createElement('a'); a.className = cls; a.textContent = label; a.href = u;
     if (file) a.download = file; else { a.target = '_blank'; a.rel = 'noopener'; }
@@ -6735,7 +6788,7 @@ if (typeof document !== 'undefined') (() => {
         }
         const zipBlob = await makeZip(outs);
         st2('clipStatus', `${outs.length} ファイル・${((performance.now() - t0) / 1000).toFixed(1)} 秒` + (redact ? `・範囲外の要素 ${removed} 個を削除` : '') + (warns.size ? `（注意: ${[...warns].join('，')}）` : ''), 'ok');
-        $('clipOut').append(clipLink(zipBlob, `${list[0].name}_クリップ.zip`, '保存（ZIP）'));
+        $('clipOut').append(clipLink(zipBlob, `${list[0].name}_クリップ.zip`, 'ZIP を保存'));
       }
     } catch (e) { console.error(e); st2('clipStatus', 'エラー: ' + (e.message || e), 'err'); }
     finally { busy = false; renderClips(); drawTrim(); }
@@ -6993,7 +7046,7 @@ if (typeof document !== 'undefined') (() => {
   $('hNone').onclick = () => { hVisible().forEach(x => x.sel = false); $('hOut').innerHTML = ''; renderHide(); };
   $('hCopy').onclick = async () => {
     const t = hVisible().map(x => `${x.no}\t${HIDE_REASON[x.reason]}\t${x.text}`).join('\n');
-    try { await navigator.clipboard.writeText(t); st2('hStatus', '一覧をコピーしました', 'ok'); } catch { st2('hStatus', 'コピーできませんでした（ブラウザの設定を確認してください）', 'err'); }
+    try { await navigator.clipboard.writeText(t); st2('hStatus', '一覧をコピーしました', 'ok'); flash($('hCopy'), 'コピーしました'); } catch { st2('hStatus', 'コピーできませんでした（ブラウザの設定を確認してください）', 'err'); }
   };
   $('hRemove').onclick = async () => {
     const sel = hVisible().filter(x => x.sel); if (!sel.length) return;
@@ -7137,7 +7190,7 @@ if (typeof document !== 'undefined') (() => {
         }
         const zip = await makeZip(outs);
         st2('pickStatus', `${outs.length} ファイル・${((performance.now() - t0) / 1000).toFixed(1)} 秒`, 'ok');
-        $('pickOut').append(pickLink(zip, `${base}_p${tag}.zip`, '保存（ZIP）'));
+        $('pickOut').append(pickLink(zip, `${base}_p${tag}.zip`, 'ZIP を保存'));
       } else {
         const blob = await buildDoc(withPN(list.map(x => ({ ...x })), list.map(x => pages.indexOf(x) + 1), pages.length), (i, n) => st2('pickStatus', `作成中… ${i} / ${n} ページ`));
         const mb = blob.size / 1048576;
@@ -7420,7 +7473,7 @@ if (typeof document !== 'undefined') (() => {
     $('mOrientWrap').hidden = $('mNoUpWrap').hidden = fo.paper === 'keep';
     $('mergeSum').textContent = !files.length ? 'PDF を追加してください．'
       : `${files.length} ファイル・${n} ページを，この順に 1 つの PDF にします` + (mOff.size ? `（${mOff.size} ページを除く）` : '') + (nr ? `・${nr} ページを回転` : '') + (nf ? `・サイズの違う ${nf} ページを ${$('mPaper').selectedOptions[0].textContent} に合わせる` : fo.paper !== 'keep' ? `・すべて ${$('mPaper').selectedOptions[0].textContent} のサイズです` : '') + '．';
-    $('mergeBtn').textContent = files.length >= 2 ? '結合して作成' : '作成';
+    $('mergeBtn').textContent = files.length >= 2 ? '結合して PDF を作成' : 'PDF を作成';
     $('mergeBtn').disabled = !n || busy;
     $('mRotL').disabled = $('mRotR').disabled = !pages.length; $('mReset').disabled = !mRot.size && !mOff.size;
     $('mOrdFirst').disabled = !pages.length; $('mOrdReset').disabled = !orderChanged();
@@ -7486,7 +7539,58 @@ if (typeof document !== 'undefined') (() => {
     finally { busy = false; drawOther(); }
   };
   const draw0 = draw;
-  draw = function () { draw0(); drawOther(); renderOrdPanel(); };
+  draw = function () { draw0(); drawOther(); renderOrdPanel(); syncEmpty(); };
+  /* ===== design layer: icons, feedback, empty states (claude/design_guide.md) ===== */
+  const ICONS = { // 24-px grid, stroke 2
+    '▲': '<path d="M6 15l6-6 6 6"/>', '▼': '<path d="M6 9l6 6 6-6"/>',
+    '◀': '<path d="M15 6l-6 6 6 6"/>', '▶': '<path d="M9 6l6 6-6 6"/>',
+    '✕': '<path d="M6 6l12 12M18 6L6 18"/>', '＋': '<path d="M12 5v14M5 12h14"/>', '−': '<path d="M5 12h14"/>',
+    '⟲': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>', '⟳': '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>',
+    '⠿': '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+    '✋': '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11V5a1.5 1.5 0 0 1 3 0v6"/><path d="M14 11V6.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-2.6-3.6a1.5 1.5 0 0 1 2.3-1.9L8 14"/>',
+  };
+  const svgIcon = k => `<svg class="i24" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
+  function iconize(root) {
+    root.querySelectorAll('button:not([data-ic])').forEach(b => {
+      if (b.children.length) return;
+      const t = b.textContent.trim(), k = [...t][0];
+      if (!ICONS[k]) return;
+      const rest = t.slice(k.length).trim();
+      b.dataset.ic = '1';
+      if (!b.title && !rest) b.title = k;
+      if (!rest && b.title) b.setAttribute('aria-label', b.title);
+      b.innerHTML = svgIcon(k) + (rest ? `<span>${rest.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])}</span>` : '');
+    });
+  }
+  iconize(document);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) iconize(n.tagName === 'BUTTON' ? n.parentElement || n : n); }).observe(document.body, { childList: true, subtree: true });
+  // a button shows what happened for a moment ("保存しました", "コピーしました")
+  function flash(el, text) {
+    if (!el || el._flash) return;
+    const old = el.innerHTML; el._flash = 1; el.classList.add('done'); el.textContent = text;
+    setTimeout(() => { el.innerHTML = old; el.classList.remove('done'); el._flash = 0; }, 1600);
+  }
+  document.addEventListener('click', e => { const a = e.target.closest('a.btn[download]'); if (a) setTimeout(() => flash(a, '保存しました'), 0); });
+  // empty state: tell what to do next until a PDF is loaded
+  const EMPTY_TEXT = {
+    nup: '<b>PDF を追加してください．</b>上の「ファイルを選択」か，ここへドロップすると割り付けのプレビューが表示されます．',
+    merge: '<b>PDF を 2 つ以上追加してください．</b>リストの順につなげて 1 つの PDF にします．',
+    split: '<b>PDF を追加してください．</b>必要なページを選んで抜き出したり，ファイルごとに分けたりできます．',
+    trim: '<b>PDF を追加してください．</b>ページ上をドラッグして残す範囲を決めます．',
+    img: '<b>PDF を追加してください．</b>ページを PNG・JPEG にしたり，埋め込み画像を取り出したりできます．',
+    erase: '<b>スキャンした PDF を追加してください．</b>周りの黒い部分を自動または手で消せます．',
+    hide: '<b>PDF を追加してください．</b>白い文字など，見えない文字を探します．',
+    comp: '<b>PDF を追加してください．</b>画像を縮めてファイルを小さくします．',
+  };
+  for (const [k, html] of Object.entries(EMPTY_TEXT)) {
+    const sec = $('m-' + k); if (!sec) continue;
+    const p = document.createElement('p'); p.className = 'empty'; p.innerHTML = html;
+    p.addEventListener('click', () => $('file').click());
+    sec.prepend(p);
+  }
+  const syncEmpty = () => document.body.classList.toggle('nofiles', !ready().length);
+  syncEmpty();
+
   const inv0 = invalidate;
   invalidate = function () { inv0(); clearExtra(); };
   setMode(mode);

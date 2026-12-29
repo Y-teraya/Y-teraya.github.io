@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>数式PNG KaTeX → PNG（オフライン）</title>
+<title>数式・構造式 → PNG（オフライン）</title>
 <!--
   KaTeX 0.16.47 (mhchem 拡張とフォントを含む) を同梱しています。
 The MIT License (MIT)
@@ -38,7 +38,7 @@ SOFTWARE.
   * { box-sizing:border-box; }
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
-  main { max-width:900px; margin:0 auto; padding:32px 16px 60px; }
+  main { max-width:1000px; margin:0 auto; padding:32px 16px 60px; }
   h1 { font-size:26px; margin:0 0 4px; letter-spacing:.02em; }
   h2 { font-size:14px; color:var(--sub); font-weight:600; margin:22px 2px 8px; letter-spacing:.04em; }
   .ver { margin:-2px 0 6px; font-size:12px; color:var(--sub); }
@@ -68,6 +68,21 @@ SOFTWARE.
   #view img { max-width:100%; height:auto; display:block; }
   #view.stale img { opacity:.35; }
   .note { font-size:12.5px; color:var(--sub); margin-top:8px; }
+  .tools, .opts { display:flex; flex-wrap:wrap; gap:5px; }
+  .tools button, .opts button, .bar button { min-width:42px; height:40px; padding:0 10px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--ink); font:inherit; font-size:14px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+  .tools button { font-weight:600; }
+  .opts { margin-top:8px; padding-top:8px; border-top:1px solid var(--line); min-height:49px; align-items:center; }
+  .opts sub { align-self:flex-end; vertical-align:baseline; font-size:11px; line-height:2.2; }
+  .opts svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .opts input { height:40px; width:9em; }
+  button.on { border-color:var(--accent) !important; color:var(--accent) !important; background:color-mix(in srgb, var(--accent) 13%, var(--card)) !important; }
+  .bar { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
+  .bar button { height:36px; font-size:13px; background:var(--card); }
+  .bar button:disabled { opacity:.4; }
+  #s-cv { display:block; width:100%; height:clamp(320px, 56vh, 620px); border:1px solid var(--line); border-radius:14px; background:#fff; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; cursor:crosshair; }
+  #apps { display:flex; width:100%; margin:0 0 14px; }
+  #apps button { flex:1; padding:11px 8px; font-size:15px; background:var(--card); }
+  #apps button.on { background:color-mix(in srgb, var(--accent) 14%, var(--card)); }
   .hide { display:none !important; }
 
   /* 計測用。1em = 200px で組んで、その座標を canvas に写す */
@@ -86,13 +101,42 @@ SOFTWARE.
   .seg button.on { background:color-mix(in srgb, var(--accent) 14%, var(--card)); color:var(--accent); }
   #lay .eqn-num::before { content:none; }
 </style>
+<style>
+  /* ---------- 指針 design_guide.md に合わせた共通の見た目 ---------- */
+  :root { --r:10px; --tap:44px; }
+  button, select, input[type=text], input[type=number] { border-radius:var(--r) !important; }
+  .btn, .seg button, .tabs button, .tools button, .opts button, .bar button, #pal button, select, input[type=text], input[type=number] { min-height:var(--tap); }
+  .tools button, .opts button, .bar button, #pal button { min-width:var(--tap); }
+  .opts button { height:var(--tap); }
+  .opts { min-height:53px; }
+  input[type=color] { width:var(--tap); height:var(--tap); }
+  .row label { min-height:var(--tap); }
+  input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); }
+  .tabs button { border-radius:999px !important; }
+  .seg button { border-radius:0 !important; }
+  .btn, .bar button { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  .btn.hide { display:none !important; }
+  .btn svg.ic, .bar svg.ic { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .btn.done { background:#1f7a46 !important; border-color:#1f7a46 !important; color:#fff !important; }
+  button, select, input, textarea { transition:background-color .16s, border-color .16s, color .16s, transform .16s, opacity .16s; }
+  button:not(:disabled):active { transform:scale(.96); }
+  button:not(:disabled):hover { border-color:var(--accent); }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .seg :focus-visible { outline-offset:-4px; }
+  .cvwrap { position:relative; }
+  .blank { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:20px; text-align:center; pointer-events:none; font-size:13.5px; color:#55555c; }
+  .blank p { margin:0; padding:10px 16px; background:rgba(255,255,255,.92); border-radius:var(--r); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; } button:active { transform:none !important; } }
+</style>
 </head>
 <body>
 <main>
-  <h1>数式PNG</h1>
-  <p class="ver">KaTeX → PNG 変換　v1.2</p>
-  <p class="lead">数式（TeX 記法）や、数式まじりの文章を PNG 画像で保存します。処理はすべてこのページ内で行い、外部へは送信しません。</p>
+  <h1>数式・構造式</h1>
+  <p class="ver">KaTeX の数式と構造式 → PNG　v2.2</p>
+  <p class="lead">数式・数式まじりの文章・構造式を画像で保存します。処理はすべてこのページ内で行い、外部へは送信しません。</p>
+  <div class="seg" id="apps" role="tablist"><button type="button" role="tab" data-app="math">数式（KaTeX）</button><button type="button" role="tab" data-app="chem">構造式</button></div>
 
+  <section id="app-math">
   <div class="card">
     <div class="seg" id="seg"><button type="button" data-m="math">数式</button><button type="button" data-m="doc">文章＋数式</button></div>
     <input type="hidden" id="mode" value="math">
@@ -106,9 +150,9 @@ SOFTWARE.
   <div class="row" style="margin-top:6px"><span class="msg" id="msg" role="status"></span></div>
 
   <div class="row">
-    <button class="btn" id="save" disabled>PNGを保存</button>
-    <button class="btn sub" id="copy" disabled>画像をコピー</button>
-    <button class="btn sub hide" id="share" disabled>共有</button>
+    <button class="btn" id="save" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>PNGを保存</span></button>
+    <button class="btn sub" id="copy" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg><span>画像をコピー</span></button>
+    <button class="btn sub hide" id="share" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M6 12H5v8h14v-8h-1"/></svg><span>共有</span></button>
     <label>ファイル名 <input type="text" id="name" size="12" value="formula"></label>
   </div>
 
@@ -131,6 +175,54 @@ SOFTWARE.
   </div>
   <div class="note m-doc">文章はそのまま入力し、数式だけ <code>$…$</code> で囲みます。1行に数式だけを書くと、独立した数式として大きく組みます。改行は Enter、自動の折り返しはしません。記号の $ は <code>\$</code> と書きます。入力内容と設定はこのブラウザ内にだけ保存されます。</div>
   <div class="note m-math">改行は <code>\\</code>、日本語は <code>\text{…}</code>、化学式は <code>\ce{…}</code>。<code>$…$</code> や <code>\[…\]</code> で囲んだまま貼り付けても使えます。入力内容と設定はこのブラウザ内にだけ保存されます。</div>
+  </section>
+
+  <section id="app-chem" class="hide">
+  <div class="card">
+    <div class="tools" id="s-tools"></div>
+    <div class="opts" id="s-opts"></div>
+    <div class="note" id="s-hint" style="margin-top:6px"></div>
+  </div>
+  <div class="bar">
+    <button id="s-undo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5M4 11h10a6 6 0 0 1 6 6v1"/></svg><span>元に戻す</span></button><button id="s-redo"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6 5 5-5 5m5-5H10a6 6 0 0 0-6 6v1"/></svg><span>やり直す</span></button><button id="s-fit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg><span>全体表示</span></button><button id="s-clear"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>全消去</span></button>
+  </div>
+  <div class="cvwrap"><canvas id="s-cv" aria-label="構造式の描画領域"></canvas><div class="blank hide" id="s-blank"><p><b>ここに構造式を描きます</b><br>タップして結合を置くか、下の「例を追加」から選んでください。</p></div></div>
+  <div class="row" style="margin-top:6px"><span class="msg" id="s-info"></span></div>
+  <div class="row" style="margin-top:0"><span class="msg" id="s-msg" role="status"></span></div>
+
+  <div class="row">
+    <label>表示 <select id="s-mode"><option value="skel">骨格構造式</option><option value="cond">CH₃ などを表示（環は骨格）</option><option value="full">H まですべて線で表示</option></select></label>
+    <label>ガイド <select id="s-grid"><option value="hex">六角形</option><option value="">なし</option></select></label>
+    <label>伸ばす角度 <select id="s-ang"><option value="120">120°（ジグザグ）</option><option value="90">90°（直角）</option></select></label>
+    <label><input type="checkbox" id="s-color"> 原子を色分け</label>
+  </div>
+
+  <h2>例を追加</h2>
+  <div class="card"><div class="opts" id="s-ex" style="margin:0;padding:0;border:0"></div></div>
+
+  <h2>保存</h2>
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <button class="btn" id="s-save"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>PNGを保存</span></button>
+      <button class="btn sub" id="s-copy"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg><span>画像をコピー</span></button>
+      <button class="btn sub" id="s-svg"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>SVGを保存</span></button>
+      <button class="btn sub hide" id="s-share"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M6 12H5v8h14v-8h-1"/></svg><span>共有</span></button>
+      <label>ファイル名 <input type="text" id="s-name" size="12" value="structure"></label>
+    </div>
+    <div class="row">
+      <label>文字サイズ <input type="number" id="s-pt" min="4" max="100" step="0.5" value="10"> pt</label>
+      <label>解像度 <select id="s-dpi"><option>96</option><option>150</option><option>300</option><option selected>600</option><option>1200</option></select> dpi</label>
+      <label>余白 <input type="number" id="s-pad" min="0" max="100" step="0.5" value="2"> pt</label>
+      <label>背景 <select id="s-bg"><option value="">透明</option><option value="#ffffff">白</option></select></label>
+    </div>
+    <div class="row">
+      <button class="btn sub" id="s-jsave"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>編集データを保存</span></button>
+      <button class="btn sub" id="s-jopen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>編集データを開く</span></button>
+      <input type="file" id="s-jfile" accept=".json,application/json" hidden>
+    </div>
+    <div class="note">画像からは編集を再開できません。後で直したい構造式は「編集データ」も保存してください。描いた内容と設定は、このブラウザ内にも自動で残ります。</div>
+  </div>
+  </section>
 </main>
 <div id="host" aria-hidden="true"><div id="lay"></div></div>
 
@@ -383,7 +475,7 @@ async function update() {
 const fname = () => ($('#name').value.trim().replace(/\.png$/i, '').replace(/[\\/:*?"<>|]/g, '_') || 'formula') + '.png';
 function save() {
   if (!cur || $('#save').disabled) return;
-  const a = document.createElement('a'); a.href = cur.url; a.download = fname(); document.body.appendChild(a); a.click(); a.remove();
+  const a = document.createElement('a'); a.href = cur.url; a.download = fname(); document.body.appendChild(a); a.click(); a.remove(); setMsg('PNG を保存しました');
 }
 async function copy() {
   try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': cur.blob })]); setMsg('画像をコピーしました'); }
@@ -456,9 +548,688 @@ function setMode(m, user) {
   ['dpi', 'bgm', 'disp', 'face', 'align'].forEach(i => $('#' + i).addEventListener('change', later));
   $('#name').addEventListener('change', store);
   $('#save').onclick = save; $('#copy').onclick = copy; $('#share').onclick = share;
-  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
+  document.addEventListener('keydown', e => { if (!$('#app-math').classList.contains('hide') && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
   try { if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.png', { type: 'image/png' })] })) $('#share').classList.remove('hide'); } catch (e) {}
   update();
+})();
+
+/* ---------- 数式 / 構造式の切り替え ---------- */
+function showApp(a) {
+  a = a === 'chem' ? 'chem' : 'math';
+  for (const n of ['math', 'chem']) $('#app-' + n).classList.toggle('hide', n !== a);
+  document.querySelectorAll('#apps button').forEach(b => { const on = b.dataset.app === a; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  try { localStorage.setItem('mathpng-app', a); } catch (e) {}
+}
+document.querySelectorAll('#apps button').forEach(b => b.onclick = () => showApp(b.dataset.app));
+{ let a = ''; try { a = localStorage.getItem('mathpng-app'); } catch (e) {} showApp(a); }
+</script>
+
+<script>
+/* ========== 構造式エディタ ========== */
+(() => {
+'use strict';
+const $ = s => document.querySelector(s.replace(/^#/, '#s-'));
+const L = 40, F = 25, LW = 1.9, SP = 7;                 // 結合長・文字・線幅・二重結合の間隔（描画単位）
+const FONT = 'Arial,Helvetica,"Liberation Sans","Hiragino Sans","Yu Gothic UI","Noto Sans JP","Noto Sans CJK JP",sans-serif';
+const VAL = { H: [1], B: [3], C: [4], N: [3, 5], O: [2], F: [1], Si: [4], P: [3, 5], S: [2, 4, 6], Cl: [1, 3, 5, 7], Br: [1, 3, 5, 7], I: [1, 3, 5, 7] };
+const MASS = { H: 1.008, B: 10.81, C: 12.011, N: 14.007, O: 15.999, F: 18.998, Na: 22.990, Mg: 24.305, Al: 26.982, Si: 28.085, P: 30.974, S: 32.06, Cl: 35.45, K: 39.098, Ca: 40.078, Fe: 55.845, Cu: 63.546, Zn: 65.38, Br: 79.904, Ag: 107.87, I: 126.90 };
+const ABBR = { Me: 'CH3', Et: 'C2H5', Pr: 'C3H7', Bu: 'C4H9', Ph: 'C6H5', Ac: 'C2H3O', Bn: 'C7H7' };
+const COL = { O: '#d0021b', N: '#1f4fd8', S: '#a87b00', P: '#d2691e', F: '#1a8f3c', Cl: '#1a8f3c', Br: '#9c3b12', I: '#6a2ca0' };
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+
+/* ---------- データ ---------- */
+let D = { a: [], b: [], i: [], n: 1 };
+const A = id => D.a.find(a => a.id === id);
+const nb = id => D.b.filter(b => b.a === id || b.b === id).map(b => ({ b, o: A(b.a === id ? b.b : b.a) }));
+const between = (p, q) => D.b.find(b => (b.a === p && b.b === q) || (b.a === q && b.b === p));
+const angTo = (p, q) => deg(Math.atan2(q.y - p.y, q.x - p.x));
+const dAng = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+function addAtom(x, y, el = 'C', more) { const a = { id: D.n++, x, y, el, q: 0, ...more }; D.a.push(a); return a; }
+function addBond(p, q, t = {}) {
+  if (p === q) return null;
+  const e = between(p, q); if (e) { Object.assign(e, { o: t.o || 1, st: t.st || '' }); return e; }
+  const b = { a: p, b: q, o: t.o || 1, st: t.st || '', pos: 0 }; D.b.push(b); return b;
+}
+const near = (x, y, r, not) => { let m = null, d = r; for (const a of D.a) { if (a.id === not) continue; const k = dist(a.x, a.y, x, y); if (k < d) { d = k; m = a; } } return m; };
+const isEl = s => !!MASS[s];
+const sumO = id => nb(id).reduce((s, n) => s + n.b.o, 0);
+function valence(a, used) {
+  const v = VAL[a.el]; if (!v) return null;
+  let l = v;
+  if (a.q) {
+    if (a.el === 'C' || a.el === 'Si') l = [4 - Math.abs(a.q)];
+    else if (a.el === 'B') l = [3 - a.q];
+    else if (a.el === 'H') l = [0];
+    else l = v.map(x => x + a.q);
+  }
+  return l.find(x => x >= used) ?? -1;
+}
+function nH(a) { if (a.el === 'N' && !a.q && sumO(a.id) > 3) return 0; const u = sumO(a.id), v = valence(a, u); return v === null || v < 0 ? 0 : v - u; }
+const over = a => VAL[a.el] && valence(a, sumO(a.id)) === -1;
+function ringOf(b) {   // この結合を含む最小の環（原子 id の列）
+  const prev = new Map([[b.a, 0]]), q = [b.a];
+  while (q.length) {
+    const u = q.shift();
+    for (const n of nb(u)) {
+      if (n.b === b || prev.has(n.o.id)) continue;
+      prev.set(n.o.id, u);
+      if (n.o.id === b.b) { const r = []; for (let x = b.b; x; x = prev.get(x)) r.push(x); return r.length <= 8 ? r : null; }
+      q.push(n.o.id);
+    }
+  }
+  return null;
+}
+function molecule(id) { const s = new Set([id]), q = [id]; while (q.length) for (const n of nb(q.pop())) if (!s.has(n.o.id)) { s.add(n.o.id); q.push(n.o.id); } return s; }
+
+/* ---------- 六角形ガイド（1辺 = 結合長の格子） ---------- */
+const RX = Math.sqrt(3) * L, isHex = () => $('#grid').value === 'hex';
+const org = () => D.g || [0, 0];
+function hexAt(p) {
+  const [gx, gy] = org(), x = p.x - gx, y = p.y - gy, j0 = Math.round(y / 1.5 / L); let m = null, d = 1e9;
+  for (let j = j0 - 1; j <= j0 + 1; j++) { const i = Math.round(x / RX - j / 2), cx = RX * (i + j / 2), cy = 1.5 * L * j, k = dist(x, y, cx, cy); if (k < d) { d = k; m = { x: cx + gx, y: cy + gy }; } }
+  return m;
+}
+// 頂点は2種類: 0 = 上・右下・左下へ、1 = 下・右上・左上へ辺が伸びる
+const DIR = [[-90, 30, 150], [90, -30, -150]];
+const verts = c => Array.from({ length: 6 }, (_, k) => ({ x: c.x + L * Math.cos(rad(60 * k - 90)), y: c.y + L * Math.sin(rad(60 * k - 90)), t: k % 2 }));
+const vertAt = (p, t) => verts(hexAt(p)).filter(v => t == null || v.t === t).reduce((a, b) => dist(b.x, b.y, p.x, p.y) < dist(a.x, a.y, p.x, p.y) ? b : a);
+const onVert = a => { const v = vertAt(a); return dist(v.x, v.y, a.x, a.y) < L * .12 ? v : null; };
+function edgeAt(p) { const v = verts(hexAt(p)); return v.map((a, i) => [a, v[(i + 1) % 6]]).reduce((m, e) => { const f = z => segD(p, z[0].x, z[0].y, z[1].x, z[1].y); return f(e) < f(m) ? e : m; }); }
+function typeOf(a) { for (const n of nb(a.id)) { const g = angTo(a, n.o); for (const t of [0, 1]) if (DIR[t].some(d => dAng(d, g) < 5)) return t; } return null; }
+function alignGrid() {   // すでに描いた図に最もよく合う位置へ格子を動かす
+  const now = D.g, score = () => D.a.filter(onVert).length; let best = score(), g = now;
+  for (const a of D.a.slice(0, 80)) { const t = typeOf(a); if (t === null) continue; D.g = [a.x, a.y + (t ? -L : L)]; const s = score(); if (s > best) { best = s; g = D.g; } }
+  if (g) D.g = g; else delete D.g;
+}
+function shiftTo(atoms, all) {   // 選択範囲を格子に合わせる
+  const a = atoms.find(x => typeOf(x) !== null); if (!a) return; const v = vertAt(a, typeOf(a)), dx = v.x - a.x, dy = v.y - a.y;
+  all.forEach(o => { o.x += dx; o.y += dy; if ('x2' in o) { o.x2 += dx; o.y2 += dy; } });
+}
+
+/* ---------- 文字列の処理 ---------- */
+const mctx = document.createElement('canvas').getContext('2d');
+const tw = (s, size) => { mctx.font = `${size}px ${FONT}`; return mctx.measureText(s).width; };
+const CAP = .716;
+// 文字や ) の後の数字は下付き、^ の後は上付き
+function runs(s) {
+  const out = []; let k = 0;
+  for (const m of s.matchAll(/\^(\{[^}]*\}|\d*[+\-−]|.)|(?<=[A-Za-z)\]])\d+/g)) {
+    if (m.index > k) out.push({ s: s.slice(k, m.index), t: 0 });
+    out.push(m[1] !== undefined ? { s: m[1].replace(/^\{|\}$/g, '').replace(/-/g, '−'), t: 1 } : { s: m[0], t: -1 });
+    k = m.index + m[0].length;
+  }
+  if (k < s.length) out.push({ s: s.slice(k), t: 0 });
+  return out;
+}
+const SZ = t => t ? F * .72 : F;
+const runsW = r => r.reduce((w, x) => w + tw(x.s, SZ(x.t)), 0);
+function place(r, x, base, out) { for (const p of r) { const z = SZ(p.t), w = tw(p.s, z); out.push({ s: p.s, x, y: base + (p.t < 0 ? F * .2 : p.t > 0 ? -F * .36 : 0), z, w }); x += w; } return x; }
+const toks = s => s.match(/\([^)]*\)\d*|[A-Z][a-z]?\d*|\^\{[^}]*\}|\^\d*[+\-−]|[^A-Z(]/g) || [s];
+function count(s, c, k = 1) {   // 組成。読めない文字があれば false
+  s = s.replace(/\^\{[^}]*\}|\^\d*[+\-−]/g, '');
+  while (s) {
+    let m = /^\(([^()]*)\)(\d*)/.exec(s);
+    if (m) { if (!count(m[1], c, k * (+m[2] || 1))) return false; }
+    else {
+      m = /^([A-Z][a-z]?)(\d*)/.exec(s); if (!m) return false;
+      if (ABBR[m[1]]) count(ABBR[m[1]], c, k * (+m[2] || 1));
+      else if (MASS[m[1]]) c[m[1]] = (c[m[1]] || 0) + k * (+m[2] || 1);
+      else if (MASS[m[1][0]] && /^[a-z]$/.test(m[1][1] || '')) return false; else return false;
+    }
+    s = s.slice(m[0].length);
+  }
+  return true;
+}
+
+/* ---------- 原子ラベル ---------- */
+function label(a, o, inRing) {
+  const ns = nb(a.id), el = a.el, h = o.mode === 'full' && !a.g ? 0 : nH(a);
+  if (el === 'C' && !a.q && !a.show && nH(a) === 1 && Number.isFinite(a.hd)) { if (o.mode !== 'cond' || inRing.has(a.id)) return null; }   // 椅子型の環の C は常に省略
+  if (el === 'C' && !a.q && !a.show && ns.length) {
+    if (o.mode === 'skel' || (o.mode === 'cond' && inRing.has(a.id))) return null;
+  }
+  const out = [], base = a.y + F * CAP / 2, angs = ns.map(n => angTo(a, n.o)).concat(o.mode === 'full' ? hDirs(a) : []);
+  const clr = d => angs.length ? Math.min(...angs.map(x => dAng(x, d))) : 180;
+  if (!isEl(el)) {   // 置換基・自由な文字
+    const t = toks(el), left = clr(0) < 55 && clr(180) > clr(0), tk = left ? t.slice().reverse() : t;
+    const key = runs(t[0]).filter(r => !r.t).map(r => r.s).join(''), kw = tw(key, F);
+    const r = left ? tk.flatMap(runs) : runs(el);
+    if (left) { const tail = runsW(runs(t[0])); place(r, a.x + kw / 2 - (runsW(r) - tail + kw), base, out); } else place(r, a.x - kw / 2, base, out);
+    return out;
+  }
+  const w = tw(el, F); out.push({ s: el, x: a.x - w / 2, y: base, z: F, w });
+  let end = a.x + w / 2;
+  if (h) {
+    const hr = [{ s: 'H', t: 0 }]; if (h > 1) hr.push({ s: String(h), t: -1 });
+    let dir = 0;
+    if (!angs.length) dir = /^(O|S|F|Cl|Br|I)$/.test(el) ? 180 : 0;
+    else if (clr(0) < 55) dir = clr(180) >= 55 ? 180 : [90, -90, 0, 180].reduce((p, c) => clr(c) > clr(p) + 1 ? c : p);
+    if (dir === 0) end = place(hr, end, base, out);
+    else if (dir === 180) place(hr, a.x - w / 2 - runsW(hr), base, out);
+    else place(hr, a.x - tw('H', F) / 2, base + Math.sign(dir) * F * .92, out);
+  }
+  if (a.q) place([{ s: (Math.abs(a.q) > 1 ? Math.abs(a.q) : '') + (a.q > 0 ? '+' : '−'), t: 1 }], end + 1, base, out);
+  return out;
+}
+function hDirs(a) {   // 省略された H を、空いた角度に均等に置く
+  const n = a.g ? 0 : nH(a); if (!n) return [];   // g: OH とまとめて書く原子
+  if (n === 1 && Number.isFinite(a.hd)) return [a.hd];   // 椅子型: アキシアル/エクアトリアルの向きを保つ
+  const g = nb(a.id).map(x => (angTo(a, x.o) + 360) % 360).sort((x, y) => x - y);
+  if (!g.length) return Array.from({ length: n }, (_, i) => (n === 2 ? 180 : 0) + i * 360 / n);
+  const gaps = g.map((s, i) => ({ s, w: i + 1 < g.length ? g[i + 1] - s : g[0] + 360 - s, k: 0 }));
+  for (let i = 0; i < n; i++) gaps.reduce((p, c) => { const d = c.w / (c.k + 1) - p.w / (p.k + 1); return d > .5 || (d > -.5 && c.w > p.w + .5) ? c : p; }).k++;
+  return gaps.flatMap(q => Array.from({ length: q.k }, (_, i) => q.s + q.w * (i + 1) / (q.k + 1)));
+}
+
+/* ---------- 図 → 描画命令 ---------- */
+function trim(x1, y1, x2, y2, boxes) {   // ラベルの外に出る位置 t
+  if (!boxes) return 0;
+  const m = F * .13, dx = x2 - x1, dy = y2 - y1; let t = 0;
+  for (const b of boxes) {
+    const up = b.z * CAP; let lo = 0, hi = 1;
+    for (const [p, d, s, e] of [[x1, dx, b.x - m, b.x + b.w + m], [y1, dy, b.y - up - m, b.y + m]]) {
+      if (Math.abs(d) < 1e-9) { if (p < s || p > e) hi = -1; continue; }
+      const u = (s - p) / d, v = (e - p) / d; lo = Math.max(lo, Math.min(u, v)); hi = Math.min(hi, Math.max(u, v));
+    }
+    if (hi > lo && lo < .6) t = Math.max(t, hi);
+  }
+  return Math.min(t, .85);
+}
+function scene(o) {
+  const ops = [], K = '#000', inRing = new Set(), rings = new Map();
+  for (const b of D.b) { const r = ringOf(b); if (r) { rings.set(b, r); r.forEach(x => inRing.add(x)); } }
+  const lab = new Map(D.a.map(a => [a.id, label(a, o, inRing)]));
+  const seg = (x1, y1, x2, y2, p, q, w = LW) => {
+    const s = trim(x1, y1, x2, y2, p), e = 1 - trim(x2, y2, x1, y1, q); if (e - s < .03) return null;
+    const r = [x1 + (x2 - x1) * s, y1 + (y2 - y1) * s, x1 + (x2 - x1) * e, y1 + (y2 - y1) * e];
+    if (w) ops.push({ k: 'line', p: r, w, c: K }); return r;
+  };
+  for (const b of D.b) {
+    const p = A(b.a), q = A(b.b), lp = lab.get(p.id), lq = lab.get(q.id), len = dist(p.x, p.y, q.x, q.y) || 1;
+    const ux = (q.x - p.x) / len, uy = (q.y - p.y) / len, nx = -uy, ny = ux;
+    const off = (d, s = 0, e = 0) => seg(p.x + nx * d + ux * s, p.y + ny * d + uy * s, q.x + nx * d - ux * e, q.y + ny * d - uy * e, lp, lq);
+    if (b.st === 'w' || b.st === 'h' || b.st === 'v') {
+      const r = seg(p.x, p.y, q.x, q.y, lp, lq, 0); if (!r) continue;
+      const [x1, y1, x2, y2] = r, l = dist(x1, y1, x2, y2), W = 4.6;
+      if (b.st === 'w') ops.push({ k: 'poly', p: [[x1 + nx * .7, y1 + ny * .7], [x2 + nx * W, y2 + ny * W], [x2 - nx * W, y2 - ny * W], [x1 - nx * .7, y1 - ny * .7]], c: K });
+      else if (b.st === 'h') { const n = Math.max(4, Math.round(l / 4.6)); for (let i = 0; i <= n; i++) { const t = i / n, w = .9 + (W - .9) * t, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t; ops.push({ k: 'line', p: [x + nx * w, y + ny * w, x - nx * w, y - ny * w], w: LW, c: K, butt: 1 }); } }
+      else { const n = Math.max(3, Math.round(l / 8)), pts = []; for (let i = 0; i <= n * 10; i++) { const t = i / (n * 10), w = 3 * Math.sin(t * n * 2 * Math.PI); pts.push([x1 + (x2 - x1) * t + nx * w, y1 + (y2 - y1) * t + ny * w]); } ops.push({ k: 'path', p: pts, w: LW, c: K }); }
+      continue;
+    }
+    if (b.o === 1) { off(0); continue; }
+    if (b.o === 3) { off(0); off(SP * .9); off(-SP * .9); continue; }
+    const side = (at, not) => nb(at.id).filter(n => n.o.id !== not.id).map(n => Math.sign(Math.round(((n.o.x - p.x) * nx + (n.o.y - p.y) * ny) / 4)));
+    const sp = side(p, q), sq = side(q, p), r = rings.get(b);
+    let s;
+    if (b.pos) s = [0, 1, -1, 0][b.pos];
+    else if (r) { const cx = r.reduce((t, i) => t + A(i).x, 0) / r.length, cy = r.reduce((t, i) => t + A(i).y, 0) / r.length; s = Math.sign((cx - p.x) * nx + (cy - p.y) * ny) || 1; }
+    else if ((!sp.length && !sq.length) || (!sp.length && sq.length > 1) || (!sq.length && sp.length > 1) || (lp && lq) || (!sp.length && lp) || (!sq.length && lq)) s = 0;
+    else s = Math.sign(sp.concat(sq).reduce((x, y) => x + y, 0)) || 1;
+    if (!s) { off(SP / 2); off(-SP / 2); continue; }
+    off(0); off(s * SP, !lp && sp.includes(s) ? SP * .6 : 0, !lq && sq.includes(s) ? SP * .6 : 0);
+  }
+  for (const a of D.a) {
+    const l = lab.get(a.id), c = o.color && COL[a.el] || K;
+    if (o.mode === 'full' && isEl(a.el)) for (const d of hDirs(a)) {
+      const hl0 = a.hl && nH(a) === 1 ? a.hl : L * .95, x = a.x + Math.cos(rad(d)) * hl0, y = a.y + Math.sin(rad(d)) * hl0, w = tw('H', F), hl = [{ s: 'H', x: x - w / 2, y: y + F * CAP / 2, z: F, w }];
+      seg(a.x, a.y, x, y, l, hl); ops.push({ k: 'text', ...hl[0], c: K });
+    }
+    if (l) for (const t of l) ops.push({ k: 'text', ...t, c });
+  }
+  for (const t of D.i) {
+    if (t.k === 'text') { const out = []; t.s.split('\n').forEach((s, i) => { const r = runs(s); place(r, t.x - runsW(r) / 2, t.y + F * CAP / 2 + i * F * 1.35, out); }); out.forEach(z => ops.push({ k: 'text', ...z, c: K })); continue; }
+    const l = dist(t.x, t.y, t.x2, t.y2) || 1, ux = (t.x2 - t.x) / l, uy = (t.y2 - t.y) / l, nx = -uy, ny = ux, H = 11, W = 4.2;
+    const head = (x, y, s, half) => ops.push({ k: 'poly', p: half ? [[x, y], [x - ux * s * H, y - uy * s * H], [x - ux * s * H + nx * half * W * 1.3, y - uy * s * H + ny * half * W * 1.3]] : [[x, y], [x - ux * s * H + nx * W, y - uy * s * H + ny * W], [x - ux * s * H * .75, y - uy * s * H * .75], [x - ux * s * H - nx * W, y - uy * s * H - ny * W]], c: K });
+    const ln = (d, s, e) => ops.push({ k: 'line', p: [t.x + ux * s + nx * d, t.y + uy * s + ny * d, t.x2 - ux * e + nx * d, t.y2 - uy * e + ny * d], w: LW, c: K, butt: 1 });
+    if (t.t === 'eq') { ln(-3.2, 0, 3); head(t.x2 - nx * 3.2, t.y2 - ny * 3.2, 1, -1); ln(3.2, 3, 0); head(t.x + nx * 3.2, t.y + ny * 3.2, -1, 1); }
+    else { ln(0, t.t === 'res' ? 7 : 0, 7); head(t.x2, t.y2, 1); if (t.t === 'res') head(t.x, t.y, -1); }
+  }
+  return ops;
+}
+function bounds(ops) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const g = (x, y, m = 0) => { x0 = Math.min(x0, x - m); y0 = Math.min(y0, y - m); x1 = Math.max(x1, x + m); y1 = Math.max(y1, y + m); };
+  for (const q of ops) {
+    if (q.k === 'line') { g(q.p[0], q.p[1], q.w / 2); g(q.p[2], q.p[3], q.w / 2); }
+    else if (q.k === 'text') { mctx.font = `${q.z}px ${FONT}`; const m = mctx.measureText(q.s); g(q.x - m.actualBoundingBoxLeft, q.y - m.actualBoundingBoxAscent); g(q.x + m.actualBoundingBoxRight, q.y + m.actualBoundingBoxDescent); }
+    else q.p.forEach(p => g(p[0], p[1], (q.w || 0) / 2));
+  }
+  return ops.length ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+function paint(c, ops) {
+  c.lineJoin = 'round'; c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+  for (const q of ops) {
+    c.fillStyle = c.strokeStyle = q.c;
+    if (q.k === 'text') { c.font = `${q.z}px ${FONT}`; c.fillText(q.s, q.x, q.y); continue; }
+    c.beginPath();
+    if (q.k === 'line') { c.moveTo(q.p[0], q.p[1]); c.lineTo(q.p[2], q.p[3]); } else q.p.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
+    if (q.k === 'poly') { c.closePath(); c.fill(); } else { c.lineWidth = q.w; c.lineCap = q.butt ? 'butt' : 'round'; c.stroke(); }
+  }
+}
+
+/* ---------- 画面 ---------- */
+const cv = $('#cv'), V = { s: 1.3, x: 0, y: 0 };
+let aim = null, fitted = false;
+const aimAt = (p, h) => !isHex() || h ? null : tool === 'bond' ? { edge: edgeAt(p) } : tool === 'atom' ? { v: vertAt(p) } : tool === 'ring' && val().n === 6 ? { hex: hexAt(p) } : null;
+let sel = new Set(), hover = null, ghost = null, box = null;
+const vopts = () => ({ mode: $('#mode').value, color: $('#color').checked });
+function size() { if (!cv.clientWidth) return; const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.round(cv.clientWidth * d); cv.height = Math.round(cv.clientHeight * d); render(); return r; }
+function render() {
+  const c = cv.getContext('2d'), d = window.devicePixelRatio || 1;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  c.setTransform(d * V.s, 0, 0, d * V.s, d * V.x, d * V.y);
+  if (isHex() && V.s > .3) {
+    const x0 = -V.x / V.s - RX, y0 = -V.y / V.s - 2 * L, x1 = (cv.clientWidth - V.x) / V.s + RX, y1 = (cv.clientHeight - V.y) / V.s + 2 * L, s = hexAt({ x: x0, y: y0 });
+    c.strokeStyle = '#d5def2'; c.lineWidth = 1 / V.s; c.beginPath();
+    for (let y = s.y, j = 0; y <= y1; y += 1.5 * L, j++) for (let x = s.x + (j % 2 ? RX / 2 : 0); x <= x1; x += RX) { const v = verts({ x, y }); c.moveTo(v[0].x, v[0].y); for (let k = 1; k < 4; k++) c.lineTo(v[k].x, v[k].y); }
+    c.stroke();
+    if (aim) {
+      c.fillStyle = '#e6edff'; c.strokeStyle = '#a9bdf5'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath();
+      if (aim.hex) { verts(aim.hex).forEach((v, k) => k ? c.lineTo(v.x, v.y) : c.moveTo(v.x, v.y)); c.closePath(); c.fill(); }
+      else if (aim.edge) { c.moveTo(aim.edge[0].x, aim.edge[0].y); c.lineTo(aim.edge[1].x, aim.edge[1].y); c.stroke(); }
+      else { c.arc(aim.v.x, aim.v.y, 6, 0, 7); c.fillStyle = '#a9bdf5'; c.fill(); }
+    }
+  }
+  const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  for (const a of D.a) { if (sel.has('a' + a.id)) dot(a.x, a.y, 15, '#cfdcff'); if (over(a)) dot(a.x, a.y, 16, '#ffd0ca'); }
+  D.i.forEach(t => { if (sel.has('i' + t.id)) { c.strokeStyle = '#cfdcff'; c.lineWidth = 22; c.lineCap = 'round'; c.beginPath(); c.moveTo(t.x - (t.k === 'text' ? 12 : 0), t.y); c.lineTo(t.k === 'text' ? t.x + 12 : t.x2, t.k === 'text' ? t.y : t.y2); c.stroke(); } });
+  if (hover) { if (hover.a) dot(hover.a.x, hover.a.y, 12, '#dfe7ff'); else if (hover.b) { const p = A(hover.b.a), q = A(hover.b.b); if (p && q) dot((p.x + q.x) / 2, (p.y + q.y) / 2, 10, '#dfe7ff'); } else if (hover.i) dot(hover.i.k === 'text' ? hover.i.x : (hover.i.x + hover.i.x2) / 2, hover.i.k === 'text' ? hover.i.y : (hover.i.y + hover.i.y2) / 2, 14, '#dfe7ff'); }
+  paint(c, scene(vopts()));
+  if (ghost) { c.strokeStyle = '#2f5bd3'; c.lineWidth = 2.2; c.lineCap = 'round'; c.beginPath(); c.moveTo(ghost[0], ghost[1]); c.lineTo(ghost[2], ghost[3]); c.stroke(); dot(ghost[2], ghost[3], 4, '#2f5bd3'); }
+  if (box) { c.strokeStyle = '#2f5bd3'; c.lineWidth = 1.2 / V.s; c.setLineDash([5 / V.s, 4 / V.s]); c.strokeRect(box[0], box[1], box[2] - box[0], box[3] - box[1]); c.setLineDash([]); }
+}
+function fit() {
+  const b = bounds(scene(vopts())), w = cv.clientWidth, h = cv.clientHeight;
+  if (!w) return; fitted = true;
+  if (!b) { V.s = 1.3; V.x = w / 2; V.y = h / 2; } else { V.s = Math.min(1.6, (w - 40) / b.w, (h - 40) / b.h); V.x = w / 2 - (b.x + b.w / 2) * V.s; V.y = h / 2 - (b.y + b.h / 2) * V.s; }
+  render();
+}
+function info() {
+  const seen = new Set(), list = [];
+  for (const a of D.a) {
+    if (seen.has(a.id)) continue;
+    const c = {}; let ok = true, q = 0;
+    for (const id of molecule(a.id)) { seen.add(id); const x = A(id); q += x.q; if (isEl(x.el)) { c[x.el] = (c[x.el] || 0) + 1; const h = nH(x); if (h) c.H = (c.H || 0) + h; } else if (!count(x.el, c)) ok = false; }
+    if (!ok) continue;
+    const ks = Object.keys(c).sort((x, y) => { const r = k => c.C ? (k === 'C' ? '0' : k === 'H' ? '1' : '2' + k) : k; return r(x) < r(y) ? -1 : 1; });
+    const subs = n => n > 1 ? String(n).replace(/\d/g, d => '₀₁₂₃₄₅₆₇₈₉'[d]) : '';
+    list.push(ks.map(k => k + subs(c[k])).join('') + (q ? `（電荷 ${q > 0 ? '+' : '−'}${Math.abs(q)}）` : '') + ` 分子量 ${ks.reduce((s, k) => s + MASS[k] * c[k], 0).toFixed(2)}`);
+  }
+  $('#info').textContent = list.slice(0, 5).join('　/　') + (list.length > 5 ? ' …' : '');
+  const bad = D.a.filter(over); setMsg(bad.length ? `赤い丸の原子（${[...new Set(bad.map(a => a.el))].join('、')}）は結合が多すぎます` : '', bad.length > 0);
+}
+function setMsg(t, err) { $('#msg').textContent = t; $('#msg').className = 'msg' + (err ? ' err' : ''); }
+
+/* ---------- 履歴 ---------- */
+let hist = [], hp = -1;
+function commit() {
+  const s = JSON.stringify(D); if (s !== hist[hp]) { hist = hist.slice(0, hp + 1); hist.push(s); if (hist.length > 200) hist.shift(); hp = hist.length - 1; }
+  after();
+}
+function after() {
+  for (const k of sel) if (!(k[0] === 'a' ? A(+k.slice(1)) : D.i.some(t => t.id === +k.slice(1)))) sel.delete(k);
+  $('#undo').disabled = hp <= 0; $('#redo').disabled = hp >= hist.length - 1;
+  $('#blank').classList.toggle('hide', D.a.length + D.i.length > 0); info(); render(); store();
+}
+function go(d) { if (hp + d < 0 || hp + d >= hist.length) return; hp += d; D = JSON.parse(hist[hp]); hover = null; after(); }
+
+/* ---------- 作図操作 ---------- */
+function sprout(a, o = 1) {   // 次の結合を伸ばす向き
+  const ns = nb(a.id), g = ns.map(n => angTo(a, n.o)), sq = $('#ang').value === '90';
+  if (!g.length) { const v = isHex() && onVert(a); return sq ? 0 : v && !v.t ? 30 : -30; }
+  const clear = d => { const x = a.x + Math.cos(rad(d)) * L, y = a.y + Math.sin(rad(d)) * L; return Math.min(...D.a.filter(z => z !== a).map(z => dist(z.x, z.y, x, y))); };
+  if (ns.length === 1) {
+    const t = ns[0].b.o + o >= 4;
+    if (t || sq) return g[0] + 180;
+    return clear(g[0] + 120) > clear(g[0] - 120) + 1 ? g[0] + 120 : g[0] - 120;
+  }
+  if (sq) return [180, 90, 270].map(d => g[0] + d).reduce((p, c) => Math.min(...g.map(z => dAng(z, c))) > Math.min(...g.map(z => dAng(z, p))) + 1 ? c : p);
+  const s = g.map(x => (x + 360) % 360).sort((x, y) => x - y); let best = 0, at = 0;
+  s.forEach((x, i) => { const w = i + 1 < s.length ? s[i + 1] - x : s[0] + 360 - x; if (w > best + .5) { best = w; at = x + w / 2; } });
+  return at;
+}
+function extend(a, ang, t, el, more) {
+  const x = a.x + Math.cos(rad(ang)) * L, y = a.y + Math.sin(rad(ang)) * L;
+  const e = near(x, y, L * .3, a.id) || addAtom(x, y, el, more); addBond(a.id, e.id, t); return e;
+}
+function polygon(pts, benz) {   // 頂点列から環を作る。重なる原子は共有する
+  const ids = pts.map(p => (near(p[0], p[1], L * .3) || addAtom(p[0], p[1])).id), n = ids.length, fresh = [];
+  ids.forEach((id, i) => { const j = ids[(i + 1) % n]; if (!between(id, j)) { addBond(id, j); fresh.push(i); } });
+  if (!benz) return ids;
+  if (!fresh.length) ids.forEach((_, i) => fresh.push(i));   // 既にある環なら二重結合だけ入れる
+  const dbl = id => nb(id).some(z => z.b.o > 1); let best = null;
+  for (const ph of [0, 1]) {
+    const used = new Set(ids.filter(dbl)), pick = [];
+    for (const i of fresh) { const p = ids[i], q = ids[(i + 1) % n]; if (i % 2 === ph && !used.has(p) && !used.has(q) && nH(A(p)) && nH(A(q))) { pick.push([p, q]); used.add(p); used.add(q); } }
+    if (!best || pick.length > best.length) best = pick;
+  }
+  best.forEach(([p, q]) => { between(p, q).o = 2; }); return ids;
+}
+const ringR = n => L / 2 / Math.sin(Math.PI / n);
+function ringAt(cx, cy, n, start, benz) { const r = ringR(n); return polygon(Array.from({ length: n }, (_, i) => { const t = rad(start + i * 360 / n); return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; }), benz); }
+function ringOnAtom(a, n, benz) {
+  if (nb(a.id).length > 1) a = extend(a, sprout(a));
+  const g = nb(a.id), d = g.length ? angTo(a, g[0].o) + 180 : -90, r = ringR(n);
+  ringAt(a.x + Math.cos(rad(d)) * r, a.y + Math.sin(rad(d)) * r, n, d + 180, benz);
+}
+function ringOnBond(b, n, benz) {
+  const p = A(b.a), q = A(b.b), mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, l = dist(p.x, p.y, q.x, q.y), nx = -(q.y - p.y) / l, ny = (q.x - p.x) / l;
+  const s = nb(p.id).concat(nb(q.id)).filter(z => z.b !== b).reduce((t, z) => t + Math.sign(Math.round((z.o.x - mx) * nx + (z.o.y - my) * ny)), 0) > 0 ? -1 : 1;
+  const h = l / 2 / Math.tan(Math.PI / n), cx = mx + nx * s * h, cy = my + ny * s * h, st = angTo({ x: cx, y: cy }, p), dir = dAng(st + 360 / n, angTo({ x: cx, y: cy }, q)) < 5 ? 1 : -1, r = l / 2 / Math.sin(Math.PI / n);
+  polygon(Array.from({ length: n }, (_, i) => { const t = rad(st + dir * i * 360 / n); return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; }), benz);
+}
+// 椅子型（4C1）の D-グルコピラノース。環の辺は3組の平行線、エクアトリアルは1つ隣の辺と平行に出す
+function chair(cx, cy, alpha) {
+  const a = [62, 15], b = [66, -18], c = [34, 54], x = cx - 81, y = cy - 25, neg = v => [-v[0], -v[1]], dir = v => deg(Math.atan2(v[1], v[0]));
+  const at = (...v) => addAtom(x + v.reduce((s, z) => s + z[0], 0), y + v.reduce((s, z) => s + z[1], 0));
+  const C4 = at(), C5 = at(a), O = at(a, b), C1 = at(a, b, c), C2 = at(b, c), C3 = at(c); O.el = 'O';
+  [C1, C2, C3, C4, C5, O].forEach((p, i, r) => addBond(p.id, r[(i + 1) % 6].id));
+  const put = (p, eq, ax, el, len, axial) => { const d = rad(axial ? ax : dir(eq)), q = addAtom(p.x + Math.cos(d) * len, p.y + Math.sin(d) * len, el); addBond(p.id, q.id); p.hd = axial ? dir(eq) : ax; p.hl = p === C2 || p === C5 ? 21 : 34; if (el === 'O') q.g = 1; };
+  put(C1, b, 90, 'O', alpha ? 48 : L, alpha); put(C2, c, -90, 'O', L); put(C3, neg(a), 90, 'O', L); put(C4, neg(b), -90, 'O', L); put(C5, neg(c), 90, 'CH2OH', 50);
+  return [C1.id];
+}
+function delAtom(id) { const ns = nb(id).map(n => n.o); D.b = D.b.filter(b => b.a !== id && b.b !== id); D.a = D.a.filter(a => a.id !== id); orphans(ns); }
+function orphans(list) { for (const o of list) if (o.el === 'C' && !o.q && !o.show && !nb(o.id).length) D.a = D.a.filter(a => a !== o); }
+function erase(h) {
+  if (h.a) delAtom(h.a.id); else if (h.b) { const e = [A(h.b.a), A(h.b.b)]; D.b = D.b.filter(b => b !== h.b); orphans(e); } else if (h.i) D.i = D.i.filter(t => t !== h.i);
+}
+
+/* ---------- 道具 ---------- */
+const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const pol = (n, extra = '') => ic(`<polygon points="${Array.from({ length: n }, (_, i) => { const t = -Math.PI / 2 + i * 2 * Math.PI / n; return (12 + 9.5 * Math.cos(t)).toFixed(1) + ',' + (12 + 9.5 * Math.sin(t)).toFixed(1); }).join(' ')}"/>${extra}`);
+const TOOLS = {
+  bond: { n: '結合', h: '六角形の辺をタップすると、その辺が結合になります。原子から外へドラッグ（またはタップ）でも伸ばせます。結合をタップすると 単→二重→三重 と変わります。', v: [
+    ['単結合', { o: 1 }, ic('<path d="M4 18 20 6"/>')], ['二重結合', { o: 2 }, ic('<path d="M3 16 18 5M6 20 21 9"/>')], ['三重結合', { o: 3 }, ic('<path d="M2 14 16 4M4 18 20 6M8 20 22 10"/>')],
+    ['くさび（手前）', { o: 1, st: 'w' }, ic('<path d="M4 18 17 4 22 10z" fill="currentColor"/>')], ['破線くさび（奥）', { o: 1, st: 'h' }, ic('<path d="m5 16 1 2M8 13l2 3M11 10l3 4M14 7l4 5M17 4l5 6"/>')], ['波線', { o: 1, st: 'v' }, ic('<path d="M3 18c0-4 4-1 4-5s4-1 4-5 4-1 4-5"/>')]] },
+  atom: { n: '原子・基', h: '原子をタップすると置き換え、ドラッグでその原子を付けて伸ばします。H の数は自動で付きます。', v: 'CH3 OH NH2 C H N O S P F Cl Br I COOH CHO NO2 CN SO3H OCH3 COOCH3 Ph R'.split(' ').map(s => [s, s]) },
+  ring: { n: '環', h: '六角形の中をタップすると六員環、結合をタップすると縮環、原子をタップするとそこに付きます。グルコースは何もない所をタップして置きます。', v: [['ベンゼン環', { n: 6, z: 1 }, pol(6, '<path d="M12 6 6.8 9M6.8 15l5.2 3M17.2 9v6"/>')], ['六員環', { n: 6 }, pol(6)], ['五員環', { n: 5 }, pol(5)], ['四員環', { n: 4 }, pol(4)], ['三員環', { n: 3 }, pol(3)], ['七員環', { n: 7 }, pol(7)], ['八員環', { n: 8 }, pol(8)], ['α-グルコース（椅子型）', { chair: 'a' }], ['β-グルコース（椅子型）', { chair: 'b' }]] },
+  chg: { n: '電荷', h: '原子をタップするたびに電荷が 1 ずつ変わります。', v: [['＋', 1], ['−', -1]] },
+  arr: { n: '矢印', h: 'ドラッグで長さと向きを決めます（タップなら標準の長さ）。', v: [['→', 'to'], ['⇄', 'eq'], ['↔', 'res']] },
+  text: { n: '文字', h: '入力してから置きたい場所をタップ。H2O の数字は自動で下付き、^+ や ^{2-} は上付きになります。', v: [] },
+  sel: { n: '選択・移動', h: '分子をタップで選択、ドラッグで移動（ガイド中は六角形に吸着）。選択していない原子は1つずつ動かせます。何もない所からのドラッグで範囲選択。', v: [] },
+  era: { n: '消しゴム', h: 'タップ、またはなぞって消します。', v: [] }
+};
+let tool = 'bond'; const pick = { bond: 0, atom: 1, ring: 0, chg: 0, arr: 0 }; let custom = '', textIn = '+';
+const val = () => TOOLS[tool].v[pick[tool]]?.[1];
+function atomSpec() {
+  const s = custom || val();
+  return s === 'CH3' ? { el: 'C', show: 1 } : s === 'OH' ? { el: 'O' } : s === 'NH2' ? { el: 'N' } : { el: s };
+}
+function showTools() {
+  $('#tools').textContent = '';
+  for (const k in TOOLS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = TOOLS[k].n; b.dataset.t = k; if (k === tool) b.className = 'on'; b.setAttribute('aria-pressed', k === tool); b.onclick = () => { tool = k; if (k !== 'sel') sel.clear(); showTools(); render(); }; $('#tools').appendChild(b); }
+  const o = $('#opts'); o.textContent = '';
+  const mk = (t, f, on) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = f; if (on) b.className = 'on'; o.appendChild(b); return b; };
+  TOOLS[tool].v.forEach(([n, , svg], i) => {
+    const b = mk('', () => { pick[tool] = i; if (tool === 'atom') custom = ''; showTools(); }, pick[tool] === i && !(tool === 'atom' && custom));
+    if (svg) { b.innerHTML = svg; b.title = n; b.setAttribute('aria-label', n); } else if (tool === 'atom') runs(n).forEach(r => { const e = document.createElement(r.t < 0 ? 'sub' : 'span'); e.textContent = r.s; b.appendChild(e); }); else b.textContent = n;
+  });
+  if (tool === 'atom' || tool === 'text') {
+    const i = document.createElement('input'); i.type = 'text'; i.autocapitalize = 'off'; i.autocomplete = 'off'; i.spellcheck = false;
+    i.placeholder = tool === 'atom' ? '自由入力' : '例: H2SO4, 加熱'; i.setAttribute('aria-label', i.placeholder); i.value = tool === 'atom' ? custom : textIn;
+    i.oninput = () => { if (tool === 'atom') { custom = i.value.trim(); o.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', !custom && k === pick.atom)); } else textIn = i.value; };
+    o.appendChild(i);
+  }
+  if (tool === 'sel') { mk('すべて選択', () => { D.a.forEach(a => sel.add('a' + a.id)); D.i.forEach(t => sel.add('i' + t.id)); render(); }); mk('左回転', () => turn(-30)); mk('右回転', () => turn(30)); mk('左右反転', () => turn(0, 1)); mk('複製', dup); mk('削除', delSel); }
+  $('#hint').textContent = TOOLS[tool].h;
+}
+const S = () => ({ a: D.a.filter(a => sel.has('a' + a.id)), i: D.i.filter(t => sel.has('i' + t.id)) });
+function need() { const s = S(); if (s.a.length + s.i.length) return s; setMsg('先に分子をタップして選択してください'); return null; }
+function turn(d, flip) {
+  const s = need(); if (!s) return; if (isHex()) d *= 2;
+  const P = s.a.concat(s.i).flatMap(o => o.k && o.k !== 'text' ? [[o, 'x', 'y'], [o, 'x2', 'y2']] : [[o, 'x', 'y']]);
+  const xs = P.map(p => p[0][p[1]]), ys = P.map(p => p[0][p[2]]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, c = Math.cos(rad(d)), n = Math.sin(rad(d));
+  for (const [o, X, Y] of P) { const x = o[X] - cx, y = o[Y] - cy; if (flip) o[X] = cx - x; else { o[X] = cx + x * c - y * n; o[Y] = cy + x * n + y * c; } }
+  s.a.forEach(a => { if (Number.isFinite(a.hd)) a.hd = flip ? 180 - a.hd : a.hd + d; });
+  if (flip) for (const b of D.b) if (sel.has('a' + b.a) && sel.has('a' + b.b)) { if (b.st === 'w') b.st = 'h'; else if (b.st === 'h') b.st = 'w'; if (b.pos === 1 || b.pos === 2) b.pos = 3 - b.pos; }   // 裏返しなので立体配置は保たれる
+  if (isHex()) shiftTo(s.a, s.a.concat(s.i));
+  commit();
+}
+function dup() {
+  const s = need(); if (!s) return; const m = new Map(), k = L; sel = new Set();
+  const bs = D.b.filter(b => s.a.some(a => a.id === b.a) && s.a.some(a => a.id === b.b));
+  s.a.forEach(a => { const c = { ...a, id: D.n++, x: a.x + k, y: a.y + k }; m.set(a.id, c.id); D.a.push(c); sel.add('a' + c.id); });
+  bs.forEach(b => D.b.push({ ...b, a: m.get(b.a), b: m.get(b.b) }));
+  s.i.forEach(t => { const c = { ...t, id: D.n++, x: t.x + k, y: t.y + k }; if ('x2' in t) { c.x2 += k; c.y2 += k; } D.i.push(c); sel.add('i' + c.id); });
+  commit();
+}
+function delSel() { const s = need(); if (!s) return; const ids = new Set(s.a.map(a => a.id)); D.b = D.b.filter(b => !ids.has(b.a) && !ids.has(b.b)); D.a = D.a.filter(a => !ids.has(a.id)); D.i = D.i.filter(t => !s.i.includes(t)); sel.clear(); commit(); }
+
+/* ---------- ポインタ ---------- */
+const world = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left - V.x) / V.s, y: (e.clientY - r.top - V.y) / V.s }; };
+const segD = (p, x1, y1, x2, y2) => { const l = (x2 - x1) ** 2 + (y2 - y1) ** 2, t = l ? Math.max(0, Math.min(1, ((p.x - x1) * (x2 - x1) + (p.y - y1) * (y2 - y1)) / l)) : 0; return dist(p.x, p.y, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t); };
+function hit(p, touch) {
+  const r = Math.min(L * .48, Math.max(L * .3, (touch ? 18 : 10) / V.s)), a = near(p.x, p.y, r); if (a) return { a };
+  let m = null, d = Math.max(L * .22, (touch ? 14 : 7) / V.s);
+  for (const b of D.b) { const k = A(b.a), q = A(b.b), z = segD(p, k.x, k.y, q.x, q.y); if (z < d) { d = z; m = { b }; } }
+  if (m) return m;
+  for (const t of D.i) { if (t.k === 'text') { const w = Math.max(...t.s.split('\n').map(s => runsW(runs(s)))) / 2 + 6; if (Math.abs(p.x - t.x) < w && p.y > t.y - F * .8 && p.y < t.y + F * (.8 + 1.35 * (t.s.split('\n').length - 1))) return { i: t }; } else if (segD(p, t.x, t.y, t.x2, t.y2) < Math.max(10, 12 / V.s)) return { i: t }; }
+  return null;
+}
+const ptr = new Map(); let act = null, pinch = null;
+const snapA = (x1, y1, x2, y2) => Math.round(deg(Math.atan2(y2 - y1, x2 - x1)) / 15) * 15;
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); if (document.activeElement?.blur) document.activeElement.blur();
+  try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+  ptr.set(e.pointerId, e);
+  if (ptr.size === 2) { if (act) { D = JSON.parse(hist[hp]); act = null; ghost = box = null; } const [p, q] = [...ptr.values()]; aim = null; pinch = { d: dist(p.clientX, p.clientY, q.clientX, q.clientY), x: (p.clientX + q.clientX) / 2, y: (p.clientY + q.clientY) / 2 }; hover = null; render(); return; }
+  if (ptr.size > 2) return;
+  const p = world(e), t = e.pointerType !== 'mouse', h = hit(p, t);
+  aim = act?.pan || e.button ? null : aimAt(p, h);
+  const sp = isHex() && !h?.a && (tool === 'bond' || tool === 'atom') ? vertAt(p) : p;
+  act = { p, h, sp, sx: e.clientX, sy: e.clientY, moved: false, t, pan: e.button === 1 || e.button === 2, lx: e.clientX, ly: e.clientY }; hover = h;
+  if (tool === 'era' && h && !act.pan) { erase(h); act.did = true; hover = null; }
+  render();
+});
+cv.addEventListener('pointermove', e => {
+  if (ptr.has(e.pointerId)) ptr.set(e.pointerId, e);
+  if (pinch) {
+    if (ptr.size < 2) return; const [a, b] = [...ptr.values()], r = cv.getBoundingClientRect(), d = dist(a.clientX, a.clientY, b.clientX, b.clientY), x = (a.clientX + b.clientX) / 2, y = (a.clientY + b.clientY) / 2;
+    V.x += x - pinch.x; V.y += y - pinch.y; zoom(d / (pinch.d || 1), x - r.left, y - r.top); pinch = { d, x, y }; return;
+  }
+  const p = world(e);
+  if (!act) { if (e.pointerType === 'mouse') { hover = hit(p); aim = aimAt(p, hover); render(); } return; }
+  if (!act.moved && dist(act.sx, act.sy, e.clientX, e.clientY) < (act.t ? 10 : 5)) return;
+  const first = !act.moved; act.moved = true; hover = aim = null;
+  if (act.pan) { V.x += e.clientX - act.lx; V.y += e.clientY - act.ly; act.lx = e.clientX; act.ly = e.clientY; render(); return; }
+  if (tool === 'era') { const h = hit(p, act.t); if (h) { erase(h); act.did = true; } }
+  else if (tool === 'bond' || tool === 'atom') {
+    const s = act.h?.a || near(act.sp.x, act.sp.y, 1) || act.sp, o = near(p.x, p.y, L * .4, s.id);
+    if (o) { act.end = o; ghost = [s.x, s.y, o.x, o.y]; } else { let g = snapA(s.x, s.y, p.x, p.y); const v = isHex() && onVert(s), w = angTo(s, p), n = v && DIR[v.t].find(d => dAng(d, w) < 24); if (n || n === 0) g = n; act.end = null; act.ang = g; ghost = [s.x, s.y, s.x + Math.cos(rad(g)) * L, s.y + Math.sin(rad(g)) * L]; }
+  } else if (tool === 'arr') { const g = rad(snapA(act.p.x, act.p.y, p.x, p.y)), l = Math.max(20, dist(act.p.x, act.p.y, p.x, p.y)); ghost = [act.p.x, act.p.y, act.p.x + Math.cos(g) * l, act.p.y + Math.sin(g) * l]; }
+  else if (tool === 'sel') {
+    if (first) {
+      const h = act.h, key = h && (h.a ? 'a' + h.a.id : h.i ? 'i' + h.i.id : null);
+      if (h) { const on = h.b ? sel.has('a' + h.b.a) && sel.has('a' + h.b.b) : sel.has(key); if (!on) sel.clear(); const s = on ? S() : h.b ? { a: [A(h.b.a), A(h.b.b)], i: [] } : { a: h.a ? [h.a] : [], i: h.i ? [h.i] : [] }; act.mv = s.a.concat(s.i).map(o => ({ o, x: o.x, y: o.y, x2: o.x2, y2: o.y2 })); act.one = !on && h.a; act.ref = h.a || (h.b ? A(h.b.a) : s.a[0]); if (act.ref) { act.rx = act.ref.x; act.ry = act.ref.y; act.rt = act.one ? null : typeOf(act.ref); } }
+      else sel.clear();
+    }
+    let dx = p.x - act.p.x, dy = p.y - act.p.y;
+    if (isHex() && act.ref && (act.one || act.rt !== null || !nb(act.ref.id).length)) { const q = { x: act.rx + dx, y: act.ry + dy }, v = vertAt(q, act.rt); if (dist(v.x, v.y, q.x, q.y) < L * .4) { dx = v.x - act.rx; dy = v.y - act.ry; } }
+    if (act.mv) for (const m of act.mv) { m.o.x = m.x + dx; m.o.y = m.y + dy; if (m.x2 !== undefined) { m.o.x2 = m.x2 + dx; m.o.y2 = m.y2 + dy; } }
+    else { box = [act.p.x, act.p.y, p.x, p.y]; const inn = (x, y) => x > Math.min(box[0], box[2]) && x < Math.max(box[0], box[2]) && y > Math.min(box[1], box[3]) && y < Math.max(box[1], box[3]); sel.clear(); D.a.forEach(a => inn(a.x, a.y) && sel.add('a' + a.id)); D.i.forEach(t => inn(t.x, t.y) && (t.k === 'text' || inn(t.x2, t.y2)) && sel.add('i' + t.id)); }
+  }
+  render();
+});
+function up(e) {
+  ptr.delete(e.pointerId);
+  if (pinch) { if (!ptr.size) pinch = null; return; }
+  const c = act; act = null; if (!c) return;
+  const g = ghost; ghost = box = null;
+  if (e.type === 'pointercancel') { D = JSON.parse(hist[hp]); render(); return; }
+  if (c.pan) { render(); return; }
+  hover = aim = null; (c.moved ? dragged : tapped)(c, g); commit();
+}
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerleave', () => { if (!act && (hover || aim)) { hover = aim = null; render(); } });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+function zoom(k, x, y) { const s = Math.min(5, Math.max(.2, V.s * k)); k = s / V.s; V.x = x - (x - V.x) * k; V.y = y - (y - V.y) * k; V.s = s; render(); }
+cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+
+function dragged(c, g) {
+  if (tool === 'bond' || tool === 'atom') {
+    if (!g) return; const s = c.h?.a || near(c.sp.x, c.sp.y, 1) || addAtom(c.sp.x, c.sp.y), t = tool === 'bond' ? val() : { o: 1 }, m = tool === 'atom' ? atomSpec() : { el: 'C' };
+    if (c.end) { if (between(s.id, c.end.id) && tool === 'atom') return; addBond(s.id, c.end.id, t); } else extend(s, c.ang, t, m.el, m.show ? { show: 1 } : {});
+  } else if (tool === 'arr' && g) D.i.push({ id: D.n++, k: 'arr', t: val(), x: g[0], y: g[1], x2: g[2], y2: g[3] });
+  else if (tool === 'sel' && c.one) {   // 1原子を別の原子に重ねたら結合する
+    const o = near(c.one.x, c.one.y, L * .25, c.one.id);
+    if (o) { for (const n of nb(c.one.id)) if (n.o.id !== o.id && !between(n.o.id, o.id)) { if (n.b.a === c.one.id) n.b.a = o.id; else n.b.b = o.id; } D.b = D.b.filter(b => b.a !== c.one.id && b.b !== c.one.id); D.a = D.a.filter(a => a !== c.one); }
+  } else if (tool !== 'era' && tool !== 'sel') tapped(c);
+}
+function tapped(c) {
+  const { h, p } = c, v = val();
+  if (tool === 'bond') {
+    if (h?.a) extend(h.a, sprout(h.a, v.o), v);
+    else if (h?.b) {
+      const b = h.b, same = b.o === v.o && b.st === (v.st || '');
+      if (v.st) { if (same) [b.a, b.b] = [b.b, b.a]; b.o = 1; b.st = v.st; }
+      else if (v.o === 1) { if (b.st) b.st = ''; else { b.o = b.o % 3 + 1; b.pos = 0; } }
+      else if (v.o === 2 && same) b.pos = (b.pos + 1) % 4;
+      else { b.o = v.o; b.st = ''; b.pos = 0; }
+    } else if (!h && isHex()) {   // なぞった六角形の1辺を結合にする
+      const [i, j] = edgeAt(p).map(q => near(q.x, q.y, L * .3) || addAtom(q.x, q.y)); addBond(i.id, j.id, v);
+    } else if (!h) { const g = $('#ang').value === '90' ? 0 : -30, a = addAtom(p.x - Math.cos(rad(g)) * L / 2, p.y - Math.sin(rad(g)) * L / 2); extend(a, g, v); }
+  } else if (tool === 'atom') {
+    const m = atomSpec(); if (!m.el) return;
+    if (h?.a) { const same = h.a.el === m.el; if (m.el === 'C' && same) h.a.show = m.show ? 1 : h.a.show ? 0 : 1; else { h.a.el = m.el; h.a.show = m.show || 0; } if (!isEl(m.el)) h.a.q = 0; }
+    else if (!h) { const q = near(c.sp.x, c.sp.y, 1); if (q) { q.el = m.el; q.show = m.show || 0; } else addAtom(c.sp.x, c.sp.y, m.el, m.show ? { show: 1 } : {}); }
+  } else if (tool === 'ring' && v.chair) { if (h) setTimeout(() => setMsg('グルコースは何もない所をタップして置いてください')); else chair(p.x, p.y, v.chair === 'a'); }
+  else if (tool === 'ring') { if (h?.a) ringOnAtom(h.a, v.n, v.z); else if (h?.b) ringOnBond(h.b, v.n, v.z); else if (!h) { const q = isHex() && v.n === 6 ? hexAt(p) : p; ringAt(q.x, q.y, v.n, v.n === 4 ? -45 : -90, v.z); } }
+  else if (tool === 'chg') { if (h?.a && isEl(h.a.el)) h.a.q = Math.max(-4, Math.min(4, h.a.q + v)); }
+  else if (tool === 'arr') { if (h?.i && h.i.k === 'arr') h.i.t = v; else D.i.push({ id: D.n++, k: 'arr', t: v, x: p.x - L, y: p.y, x2: p.x + L, y2: p.y }); }
+  else if (tool === 'text') { const s = textIn.trim(); if (!s) return; if (h?.i && h.i.k === 'text') h.i.s = s; else D.i.push({ id: D.n++, k: 'text', s, x: p.x, y: p.y }); }
+  else if (tool === 'sel') {
+    if (!h) { sel.clear(); return; }
+    const ks = h.i ? ['i' + h.i.id] : [...molecule(h.a ? h.a.id : h.b.a)].map(i => 'a' + i), on = ks.every(k => sel.has(k)); ks.forEach(k => on ? sel.delete(k) : sel.add(k));
+  }
+}
+
+/* ---------- 例 ---------- */
+// [もとの番号, 向き(度), 元素, 次数, 種類]。先頭が環なら番号 0〜5 は上から時計回り
+const ACID = f => [[f, -90, 'C'], [6, -150, 'O', 2], [6, -30, 'O']];
+const EX = {
+  'エタノール': ['C', [0, -30, 'C'], [1, 30, 'O']], '酢酸': ['C', [0, -30, 'C'], [1, -90, 'O', 2], [1, 30, 'O']], 'アセトン': ['C', [0, -30, 'C'], [1, -90, 'O', 2], [1, 30, 'C']],
+  '酢酸エチル': ['C', [0, -30, 'C'], [1, -90, 'O', 2], [1, 30, 'O'], [3, -30, 'C'], [4, 30, 'C']], 'グリシン': ['N', [0, -30, 'C'], [1, 30, 'C'], [2, 90, 'O', 2], [2, -30, 'O']],
+  'L-アラニン': ['C', [0, -30, 'C'], [1, -90, 'N', 1, 'h'], [1, 30, 'C'], [3, 90, 'O', 2], [3, -30, 'O']],
+  'トルエン': ['Z', [0, -90, 'C']], 'フェノール': ['Z', [0, -90, 'O']], 'アニリン': ['Z', [0, -90, 'N']], '安息香酸': ['Z', ...ACID(0)], 'サリチル酸': ['Z', ...ACID(0), [1, -30, 'O']],
+  'アセチルサリチル酸': ['Z', ...ACID(0), [1, -30, 'O'], [9, 30, 'C'], [10, 90, 'O', 2], [10, -30, 'C']], 'ナフタレン': ['ZZ'], 'α-グルコース（椅子型）': ['Ga'], 'β-グルコース（椅子型）': ['Gb']
+};
+function example(n) {
+  const old = bounds(scene(vopts())), had = new Set(D.a.map(a => a.id)), [st, ...rest] = EX[n];
+  // 既存の図と重ならない遠い場所で組み立ててから寄せる
+  const g = org(), ox = g[0] + (old ? Math.ceil((old.x + old.w + 2000 - g[0]) / RX) * RX : 0), oy = g[1] + (old ? Math.round((old.y + old.h / 2 - g[1]) / 3 / L) * 3 * L : 0);
+  const ids = st[0] === 'G' ? chair(ox, oy, st === 'Ga') : st[0] === 'Z' ? ringAt(ox, oy, 6, -90, 1) : [addAtom(ox + RX / 2, oy - L / 2, st).id];
+  if (st === 'ZZ') ringOnBond(between(ids[1], ids[2]), 6, 1);
+  for (const [f, g, el, o, s] of rest) ids.push(extend(A(ids[f]), g, { o, st: s }, el).id);
+  if (old) { const mine = D.a.filter(a => !had.has(a.id)), x = Math.min(...mine.map(a => a.x)), dx = Math.ceil((old.x + old.w + L * 1.5 - x) / RX) * RX; mine.forEach(a => { a.x += dx; }); }
+  commit(); fit();
+}
+
+/* ---------- 書き出し ---------- */
+const crcT = Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc = a => { let c = 0xFFFFFFFF; for (const b of a) c = crcT[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+async function withDpi(blob, dpi) {
+  const a = new Uint8Array(await blob.arrayBuffer()), v = new DataView(a.buffer), parts = [a.subarray(0, 33)];
+  const ch = new Uint8Array(21), d = new DataView(ch.buffer), ppm = Math.round(dpi / 0.0254);
+  d.setUint32(0, 9); ch.set([112, 72, 89, 115], 4); d.setUint32(8, ppm); d.setUint32(12, ppm); ch[16] = 1; d.setUint32(17, crc(ch.subarray(4, 17))); parts.push(ch);
+  for (let i = 33; i < a.length;) { const n = v.getUint32(i) + 12, t = String.fromCharCode(...a.subarray(i + 4, i + 8)); if (t !== 'pHYs') parts.push(a.subarray(i, i + n)); i += n; }
+  return new Blob(parts, { type: 'image/png' });
+}
+const num = (id, d, lo, hi) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+function prep() { const ops = scene(vopts()), b = bounds(ops); if (!b) throw new Error('まだ何も描かれていません'); return { ops, b, pt: num('#pt', 10, 1, 200), pad: num('#pad', 2, 0, 200), bg: $('#bg').value }; }
+async function png() {
+  const { ops, b, pt, pad, bg } = prep(), dpi = +$('#dpi').value, k = pt * dpi / 72 / F, m = pad * dpi / 72, W = Math.ceil(b.w * k + m * 2), H = Math.ceil(b.h * k + m * 2);
+  if (W > 16000 || H > 16000 || W * H > 1.2e8) throw new Error(`画像が大きすぎます（${W} × ${H} px）。文字サイズか解像度を下げてください`);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, W, H); }
+  x.setTransform(k, 0, 0, k, m - b.x * k, m - b.y * k); paint(x, ops);
+  const raw = await new Promise(r => c.toBlob(r, 'image/png')); if (!raw) throw new Error('画像を作れませんでした。文字サイズか解像度を下げてください');
+  return { blob: await withDpi(raw, dpi), W, H };
+}
+function svgText() {
+  const { ops, b, pt, pad, bg } = prep(), k = pt / F, p = pad / k, n = v => +v.toFixed(2), esc = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  const w = b.w + p * 2, h = b.h + p * 2, out = [`<svg xmlns="http://www.w3.org/2000/svg" width="${n(w * k)}pt" height="${n(h * k)}pt" viewBox="${n(b.x - p)} ${n(b.y - p)} ${n(w)} ${n(h)}">`];
+  if (bg) out.push(`<rect x="${n(b.x - p)}" y="${n(b.y - p)}" width="${n(w)}" height="${n(h)}" fill="${bg}"/>`);
+  for (const q of ops) {
+    if (q.k === 'text') out.push(`<text x="${n(q.x)}" y="${n(q.y)}" font-size="${n(q.z)}" font-family="${esc(FONT)}" fill="${q.c}">${esc(q.s)}</text>`);
+    else if (q.k === 'line') out.push(`<path d="M${q.p.map(n).join(' ')}" stroke="${q.c}" stroke-width="${q.w}" stroke-linecap="${q.butt ? 'butt' : 'round'}" fill="none"/>`);
+    else out.push(`<path d="M${q.p.map(z => z.map(n).join(' ')).join('L')}${q.k === 'poly' ? 'Z' : ''}" ${q.k === 'poly' ? `fill="${q.c}"` : `fill="none" stroke="${q.c}" stroke-width="${q.w}" stroke-linejoin="round" stroke-linecap="round"`}/>`);
+  }
+  return out.join('\n') + '\n</svg>\n';
+}
+const fname = x => ($('#name').value.trim().replace(/\.(png|svg|json)$/i, '').replace(/[\\/:*?"<>|]/g, '_') || 'structure') + '.' + x;
+function dl(blob, name) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+const guard = f => async () => { try { await f(); } catch (e) { if (e.name !== 'AbortError') setMsg(e.message || String(e), true); } };
+const save = guard(async () => { const r = await png(); dl(r.blob, fname('png')); setMsg(`PNG を保存しました（${r.W} × ${r.H} px）`); });
+$('#save').onclick = save;
+$('#svg').onclick = guard(() => { dl(new Blob([svgText()], { type: 'image/svg+xml' }), fname('svg')); setMsg('SVG を保存しました'); });
+$('#copy').onclick = guard(async () => { prep(); try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png().then(r => r.blob) })]); } catch (e) { throw new Error('コピーできませんでした。PNG を保存して使ってください'); } setMsg('画像をコピーしました'); });
+$('#share').onclick = guard(async () => { const r = await png(); await navigator.share({ files: [new File([r.blob], fname('png'), { type: 'image/png' })] }); });
+$('#jsave').onclick = guard(() => { dl(new Blob([JSON.stringify({ app: 'structure', v: 1, d: D, mode: $('#mode').value })], { type: 'application/json' }), fname('json')); setMsg('編集データを保存しました'); });
+$('#jopen').onclick = () => $('#jfile').click();
+$('#jfile').onchange = guard(async () => {
+  const f = $('#jfile').files[0]; $('#jfile').value = ''; if (!f) return;
+  let o; try { o = JSON.parse(await f.text()); } catch (e) {} const d = o && o.app === 'structure' && check(o.d); if (!d) throw new Error('このツールの編集データではないようです');
+  D = d; alignGrid(); if (['skel', 'cond', 'full'].includes(o.mode)) $('#mode').value = o.mode; sel.clear(); commit(); fit(); setMsg('編集データを開きました');
+});
+function check(d) {   // 壊れたデータを読み込まない
+  try {
+    const n = Number.isFinite, ids = new Set(d.a.map(a => a.id));
+    const ok = ids.size === d.a.length && n(d.n) && (!d.g || (n(d.g[0]) && n(d.g[1]))) && d.a.every(a => n(a.id) && n(a.x) && n(a.y) && typeof a.el === 'string' && a.el && n(a.q)) && d.b.every(b => ids.has(b.a) && ids.has(b.b) && b.a !== b.b && [1, 2, 3].includes(b.o)) && d.i.every(t => n(t.id) && n(t.x) && n(t.y) && (t.k === 'text' ? typeof t.s === 'string' : n(t.x2) && n(t.y2)));
+    return ok ? d : null;
+  } catch (e) { return null; }
+}
+
+/* ---------- 起動 ---------- */
+const IDS = ['mode', 'ang', 'grid', 'pt', 'dpi', 'pad', 'bg', 'name'];
+function store() { try { const o = { d: D, color: $('#color').checked }; IDS.forEach(i => o[i] = $('#' + i).value); localStorage.setItem('structure', JSON.stringify(o)); } catch (e) {} }
+try { const o = JSON.parse(localStorage.getItem('structure')); if (o) { IDS.forEach(i => { if (typeof o[i] === 'string') $('#' + i).value = o[i]; }); $('#color').checked = !!o.color; D = check(o.d) || D; if (!D.g) alignGrid(); } } catch (e) {}
+$('#undo').onclick = () => go(-1); $('#redo').onclick = () => go(1); $('#fit').onclick = fit;
+$('#clear').onclick = () => { D = { a: [], b: [], i: [], n: 1 }; sel.clear(); commit(); fit(); setMsg('消去しました。「元に戻す」で戻せます'); };
+$('#grid').onchange = () => { if (isHex()) { $('#ang').value = '120'; alignGrid(); commit(); } else render(); store(); };
+$('#ang').onchange = () => { if ($('#ang').value === '90') $('#grid').value = ''; render(); store(); };
+$('#mode').onchange = () => { store(); fit(); }; $('#color').onchange = () => { store(); render(); };
+['pt', 'dpi', 'pad', 'bg', 'name'].forEach(i => $('#' + i).addEventListener('change', store));
+for (const n in EX) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => example(n); $('#ex').appendChild(b); }
+document.addEventListener('keydown', e => {
+  if ($('#cv').closest('.hide')) return;
+  const k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey, inp = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+  if (m && k === 's') { e.preventDefault(); save(); return; } if (inp) return;
+  if (m && k === 'z') { e.preventDefault(); go(e.shiftKey ? 1 : -1); } else if (m && k === 'y') { e.preventDefault(); go(1); }
+  else if ((k === 'delete' || k === 'backspace') && sel.size) { e.preventDefault(); delSel(); }
+});
+try { if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.png', { type: 'image/png' })] })) $('#share').classList.remove('hide'); } catch (e) {}
+showTools(); size(); fit(); commit();
+new ResizeObserver(() => { if (Math.round(cv.clientWidth * (window.devicePixelRatio || 1)) !== cv.width || Math.round(cv.clientHeight * (window.devicePixelRatio || 1)) !== cv.height) size(); if (!fitted && cv.clientWidth) fit(); }).observe(cv);
+/*TEST*/
+})();
+</script>
+<script>
+/* ---------- 保存・コピーの直後にボタンで知らせる ---------- */
+(() => {
+  const timers = new Map();
+  function flash(id, text) {
+    const b = document.getElementById(id), s = b && b.querySelector('span'); if (!s) return;
+    if (!timers.has(id)) b.dataset.label = s.textContent; else clearTimeout(timers.get(id));
+    s.textContent = text; b.classList.add('done');
+    timers.set(id, setTimeout(() => { s.textContent = b.dataset.label; b.classList.remove('done'); timers.delete(id); }, 1600));
+  }
+  for (const [msg, pre] of [['msg', ''], ['s-msg', 's-']]) {
+    const el = document.getElementById(msg);
+    new MutationObserver(() => {
+      const t = el.textContent;
+      if (t.startsWith('PNG を保存しました')) flash(pre + 'save', '保存しました');
+      else if (t.startsWith('SVG を保存しました')) flash('s-svg', '保存しました');
+      else if (t.startsWith('編集データを保存しました')) flash('s-jsave', '保存しました');
+      else if (t.startsWith('画像をコピーしました')) flash(pre + 'copy', 'コピーしました');
+    }).observe(el, { childList: true });
+  }
+  /* 切り替えボタンは左右キーでも移動できる */
+  document.querySelectorAll('.seg').forEach(g => g.addEventListener('keydown', e => {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return;
+    const b = [...g.querySelectorAll('button')], n = b[(b.indexOf(document.activeElement) + d + b.length) % b.length];
+    e.preventDefault(); n.focus(); n.click();
+  }));
 })();
 </script>
 </body>
