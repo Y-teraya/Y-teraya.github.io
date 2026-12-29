@@ -153,6 +153,16 @@
   .outs .btn, #splitOut .btn { margin:0; padding:5px 12px; font-size:13px; }
   [hidden] { display:none !important; }
   /* ===== design layer (claude/design_guide.md) ===== */
+  :root { --ok-soft:#e3f3ea; }
+  @media (prefers-color-scheme: dark) { :root { --ok-soft:#1b3326; } }
+  .apphead { display:flex; gap:12px; align-items:flex-start; margin-bottom:24px; }
+  .apphead .logo { width:44px; height:44px; border-radius:var(--r-m); background:color-mix(in srgb, var(--accent) 12%, var(--card)); color:var(--accent); display:grid; place-items:center; flex:none; }
+  .apphead .logo .i24 { width:24px; height:24px; }
+  .apphead h1 { font-size:24px; line-height:1.3; margin:0 0 4px; }
+  .apphead .lead { margin:0; font-size:14px; }
+  .apphead .ver { margin:6px 0 0; }
+  .badge { display:inline-flex; align-items:center; gap:4px; margin-top:8px; padding:3px 10px 3px 6px; border-radius:12px; line-height:1.45; background:var(--ok-soft); color:var(--ok); font-size:12.5px; font-weight:600; }
+  .badge .i24 { width:18px; height:18px; }
   :root { --r-s:8px; --r-m:12px; --r-l:14px; --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
           --tap:36px; --dur:170ms; --ease:cubic-bezier(.2,.7,.3,1); --focus:0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
           --accent-ink:#fff; --shadow-1:0 1px 2px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.08); }
@@ -217,9 +227,15 @@
     <b>iPhone / iPad：</b>「ファイル」アプリのプレビューでは動きません．パソコンでの利用をおすすめします．
   </div>
   <div id="pnHold" hidden></div>
-  <h1>PDF 割り付け・結合・分割・トリミング・画像</h1>
-  <p class="ver">バージョン 2026-12-28 22:00</p>
-  <p class="lead">ブラウザ内だけで処理し，ファイルは外部に送信されません．「画像」以外の機能はページを画像化しないので，文字や図形は劣化しません．</p>
+  <header class="apphead">
+    <div class="logo" aria-hidden="true"><svg class="i24" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></div>
+    <div>
+      <h1>PDF 割り付け・結合・分割・トリミング・画像</h1>
+      <p class="lead">「画像」以外の機能はページを画像化しないので，文字や図形は劣化しません．</p>
+      <span class="badge"><svg class="i24" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>ネット接続なしで動作・ファイルは外部に送信されません</span>
+      <p class="ver">バージョン 2026-12-30 10:00</p>
+    </div>
+  </header>
 
   <div class="tabs" id="tabs"><button data-m="nup" class="on">割り付け</button><button data-m="merge">結合</button><button data-m="split">分割</button><button data-m="trim">トリミング</button><button data-m="img">画像</button><button data-m="erase">枠消し</button><button data-m="hide">隠し文字</button><button data-m="comp">圧縮</button></div>
 

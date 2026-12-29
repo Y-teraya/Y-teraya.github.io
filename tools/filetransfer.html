@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ファイル送受信（オフライン・P2P）</title>
+<title>ファイル送受信（オフライン）</title>
 <style>
   /* ---- 共通の変数（余白・角丸・色）。ライト/ダーク両対応 ---- */
   :root {
@@ -25,6 +25,13 @@
   .lead { color:var(--sub); margin:0 0 var(--sp-4); font-size:14px; }
   .notes { color:var(--sub); font-size:13px; margin:var(--sp-3) 2px 0; }
   ul.notes { padding-left:1.3em; } .notes li { margin:var(--sp-1) 0; }
+  /* ---- 見出し・安心バッジ ---- */
+  header.top { display:flex; gap:var(--sp-3); align-items:flex-start; margin-bottom:var(--sp-5); }
+  header.top .logo { width:44px; height:44px; border-radius:var(--r-m); background:color-mix(in srgb, var(--accent) 14%, var(--card)); color:var(--accent); display:grid; place-items:center; flex:none; }
+  header.top .lead { margin:0; }
+  header.top .ver { margin:var(--sp-2) 0 0; }
+  .badge { display:inline-flex; align-items:center; gap:var(--sp-1); margin-top:var(--sp-2); padding:3px 10px 3px 6px; border-radius:var(--r-m); background:color-mix(in srgb, var(--ok) 14%, var(--card)); color:var(--ok); font-size:12.5px; font-weight:600; line-height:1.5; }
+  .i.sm { width:18px; height:18px; }
   .hidden { display:none !important; }
 
   /* ---- アイコン（24pxグリッド・線幅2で統一） ---- */
@@ -143,9 +150,15 @@
 </head>
 <body>
 <main>
-  <h1>ファイル送受信</h1>
-  <p class="ver">ネットワーク不要（QR転送）／Wi‑Fi・テザリング直接通信 v2.1</p>
-  <p class="lead">どんなファイルでも、2台の端末の間で直接やり取りします。インターネットもサーバーも使いません。</p>
+  <header class="top">
+    <div class="logo"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h13"/><path d="m17 12 4 4-4 4"/><path d="M21 16H8"/></svg></div>
+    <div>
+      <h1>ファイル送受信</h1>
+      <p class="lead">どんなファイルでも、2台の端末の間で直接やり取りします。</p>
+      <span class="badge"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>ネット接続なしで動作・ファイルは外部に送信されません</span>
+      <p class="ver">QR転送／Wi‑Fi・テザリング直接通信 v2.2</p>
+    </div>
+  </header>
 
   <div class="tabs" role="tablist" aria-label="転送方式">
     <button id="tabQr" role="tab" aria-selected="true" aria-controls="modeQr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01"/><path d="M14 21h.01"/><path d="M17 21h4v-4"/></svg><span>QRで転送<small>ネットワーク不要・小さめのファイル向け</small></span></button>

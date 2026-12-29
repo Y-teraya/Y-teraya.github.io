@@ -8,21 +8,26 @@
   :root {
     color-scheme: light dark;
     --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --sub:#6b6b70; --line:#e3e1dc; --accent:#2f5bd3; --on-accent:#fff;
-    --ok:#1f8a4c; --err:#c0392b; --warn:#a86a12; --pv:#8a8a8e;
+    --ok:#1d7a45; --ok-soft:#e3f3ea; --err:#c0392b; --warn:#a86a12; --pv:#8a8a8e;
     --r-s:8px; --r-m:10px; --r-l:14px;
     --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
     --tap:44px; --tap-s:40px;
     --dur:170ms; --ease:cubic-bezier(.2,.7,.3,1);
     --soft:color-mix(in srgb, var(--accent) 9%, var(--card));
   }
-  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#3a3a42; --accent:#8aa4ff; --on-accent:#10131c; --ok:#4cc27e; --err:#ff7b6b; --warn:#f0b450; --pv:#3c3c44; } }
+  @media (prefers-color-scheme: dark) { :root { --bg:#17171a; --card:#212126; --ink:#ececef; --sub:#a0a0a8; --line:#3a3a42; --accent:#8aa4ff; --on-accent:#10131c; --ok:#5ccf8c; --ok-soft:#1b3326; --err:#ff7b6b; --warn:#f0b450; --pv:#3c3c44; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif; }
   main { max-width:980px; margin:0 auto; padding:32px 20px 60px; }
-  h1 { font-size:26px; margin:0 0 var(--sp-1); letter-spacing:.02em; }
+  header { display:flex; gap:var(--sp-3); align-items:flex-start; margin-bottom:var(--sp-5); }
+  header .logo { width:44px; height:44px; border-radius:var(--r-m); background:var(--soft); color:var(--accent); display:grid; place-items:center; flex:none; }
+  header .logo svg.i { width:24px; height:24px; }
+  h1 { font-size:24px; line-height:1.3; margin:0 0 var(--sp-1); letter-spacing:.01em; }
+  .badge { display:inline-flex; align-items:center; gap:var(--sp-1); margin-top:var(--sp-2); padding:2px 10px 2px 6px; border-radius:999px; background:var(--ok-soft); color:var(--ok); font-size:12.5px; font-weight:600; }
+  .badge svg.i { width:18px; height:18px; vertical-align:0; }
   h2 { font-size:14px; color:var(--sub); font-weight:600; margin:22px 2px var(--sp-2); letter-spacing:.04em; }
-  .lead { color:var(--sub); margin:0 0 22px; }
+  .lead { color:var(--sub); margin:0; font-size:14px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:var(--r-l); padding:var(--sp-4); margin-top:var(--sp-3); }
 
   /* アイコン（24px グリッド・線幅 2 で統一） */
@@ -167,11 +172,18 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5v.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></symbol>
 </svg>
 <main>
-  <h1>マークシート採点</h1>
-  <p class="lead">マークシートの用紙を作り，スキャンした PDF を読み取って採点します．すべてこのブラウザの中で処理し，ファイルや結果を外部に送ることはありません（ネットにつながっていなくても使えます）．</p>
+  <header>
+    <div class="logo"><svg class="i"><use href="#i-sheet"/></svg></div>
+    <div>
+      <h1>マークシート採点</h1>
+      <p class="lead">マークシートの用紙を作り，スキャンした PDF を読み取って採点します．</p>
+      <span class="badge"><svg class="i"><use href="#i-lock"/></svg>ネット接続なしで動作・ファイルは外部に送信されません</span>
+    </div>
+  </header>
 
   <div class="tabs" id="tabs" role="tablist" aria-label="作業の段階">
     <button role="tab" id="tab-sheet" data-t="sheet" aria-selected="true" aria-controls="t-sheet"><svg class="i"><use href="#i-sheet"/></svg>① 用紙</button>

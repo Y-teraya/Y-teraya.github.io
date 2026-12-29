@@ -10,14 +10,18 @@
    PICTURE: ガイド付きのトリミング枠そのものを大きく
    COLOUR and TYPE: 白地と墨、証明写真の背景色の青を一点。システム書体（オフライン）。design_guide.md準拠
    LAYOUT: 左に作業画面、右に十字キーと保存。600px未満は縦積み */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--panel:light-dark(#f3f5f7,#1b1e21);--line:light-dark(#d9dde2,#30353a);--ink:light-dark(#15181b,#e9ecef);--sub:light-dark(#5b636b,#9aa3ab);--acc:light-dark(#2563c9,#6ea2ff);--stage:light-dark(#e6e9ed,#0b0c0d);--warn:light-dark(#a3400a,#ffad73);--ok:light-dark(#17703a,#6fd39a);
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--panel:light-dark(#f3f5f7,#1b1e21);--line:light-dark(#d9dde2,#30353a);--ink:light-dark(#15181b,#e9ecef);--sub:light-dark(#5b636b,#9aa3ab);--acc:light-dark(#2563c9,#6ea2ff);--stage:light-dark(#e6e9ed,#0b0c0d);--warn:light-dark(#a3400a,#ffad73);--ok:light-dark(#17703a,#6fd39a);--ok-soft:light-dark(#e3f3ea,#1b3326);--acc-ink:light-dark(#ffffff,#0f1530);
   --r:14px;--r-s:10px;--gap:12px;--pad:14px;--tap:44px;--dur:180ms}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;overflow-x:clip}
-header{padding:16px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+header{padding:16px max(4vw,16px) 8px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:700}
 header p{margin:0;color:var(--sub);font-size:14px}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 12px 3px 8px;border-radius:999px;background:var(--ok-soft);color:var(--ok);font-size:13px;font-weight:700;line-height:1.4}
+.badge .ico{width:18px;height:18px}
+.badge .bt{text-align:left}.badge .bt>span{display:inline-block}
+
 main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:8px max(4vw,16px) 32px;max-width:1240px}
 #stage{position:relative;background:var(--stage);border-radius:var(--r);overflow:hidden;height:min(78vh,760px);touch-action:none;cursor:grab}
 #stage.drag{cursor:grabbing}
@@ -36,7 +40,7 @@ button:hover,.btn:hover{border-color:var(--acc)}
 button:focus-visible,select:focus-visible,.btn:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button:active{background:color-mix(in srgb,var(--acc) 14%,var(--bg))}
 button:disabled{opacity:.45;cursor:default}
-.primary{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+.primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:700}
 .primary:active{background:color-mix(in srgb,var(--acc) 80%,#000)}
 button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -52,7 +56,7 @@ button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6p
 .ctl button{font-size:15px}
 .seg{display:flex;border:1px solid var(--line);border-radius:var(--r-s);overflow:hidden;margin-top:10px}
 .seg button{flex:1;border:0;border-radius:0;font-size:14px}
-.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink)}
 label.l{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-top:8px}
 label.l select{max-width:62%}
 .info{font-size:13px;color:var(--sub);margin:8px 0 0}
@@ -67,10 +71,11 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-center" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol><symbol id="i-zin" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8M10.5 8v5M8 10.5h5"/></symbol><symbol id="i-zout" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8M8 10.5h5"/></symbol><symbol id="i-rl" viewBox="0 0 24 24"><path d="M4 4v5h5M4.6 9A8 8 0 1 1 6 17.5"/></symbol><symbol id="i-rr" viewBox="0 0 24 24"><path d="M20 4v5h-5M19.4 9A8 8 0 1 0 18 17.5"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></symbol><symbol id="i-photo" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-sheet" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM9 6v12M15 6v12M3 12h18"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-center" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol><symbol id="i-zin" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8M10.5 8v5M8 10.5h5"/></symbol><symbol id="i-zout" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8M8 10.5h5"/></symbol><symbol id="i-rl" viewBox="0 0 24 24"><path d="M4 4v5h5M4.6 9A8 8 0 1 1 6 17.5"/></symbol><symbol id="i-rr" viewBox="0 0 24 24"><path d="M20 4v5h-5M19.4 9A8 8 0 1 0 18 17.5"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></symbol><symbol id="i-photo" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-sheet" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM9 6v12M15 6v12M3 12h18"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol></svg>
 <header>
   <h1>証明写真トリミング 4×3cm</h1>
-  <p>写真は端末の中だけで処理します（外部送信なし・オフライン動作）</p>
+  <p>スマホで撮った写真を、画質を落とさず 4×3cm に切り抜きます。</p>
+  <span class="badge"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span class="bt"><span>ネット接続なしで動作・</span><span>ファイルは外部に送信されません</span></span></span>
 </header>
 <main>
   <div id="stage" aria-label="トリミング画面。ドラッグで移動、ピンチやホイールで拡大縮小">
@@ -78,7 +83,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
     <div id="empty">
       <div class="box"><label class="btn primary" id="pickMain"><svg class="ico" aria-hidden="true"><use href="#i-photo"/></svg>写真を選ぶ<input type="file" accept="image/*" class="pick"></label>
       <ol><li>スマホで撮った写真を選ぶ（ドロップも可）</li><li>ガイドの楕円に顔、弧に肩を合わせる</li><li>「4×3cmのJPEGを保存」を押す</li></ol>
-      <p>写真はこの端末の中だけで処理します</p></div>
+      <span class="badge"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span class="bt"><span>ネット接続なしで動作・</span><span>写真は外部に送信されません</span></span></span></div>
     </div>
   </div>
   <aside>

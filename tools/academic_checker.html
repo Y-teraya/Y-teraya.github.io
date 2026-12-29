@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>学術文体チェッカー</title>
+<title>学術文体チェッカー（オフライン）</title>
 <style>
   :root{
     /* 色 */
     --bg:#f6f5f1; --card:#fff; --ink:#1f2328; --sub:#62676e; --line:#e3e1da; --soft:#efede7;
     --accent:#2f5d8a; --accent-ink:#fff; --focus:#2f5d8a;
-    --good:#2e7d4f; --mid:#a86d12; --bad:#b3412e;
+    --good:#2e7d4f; --ok:#1d7a45; --ok-soft:#e3f3ea; --mid:#a86d12; --bad:#b3412e;
     --c-colloq:#d98f1f; --c-end:#3d7fd6; --c-subj:#8a5cc9; --c-warn:#d4513a; --c-punc:#2a9d8f;
     --toast-bg:#2a2c30; --toast-ink:#fff; --shadow:0 -6px 24px rgba(0,0,0,.14);
     /* 余白・角丸・動き */
@@ -21,7 +21,7 @@
     :root{
       --bg:#17181a; --card:#212327; --ink:#e8e6e1; --sub:#a0a4ab; --line:#34373c; --soft:#2a2d32;
       --accent:#7fb0e0; --accent-ink:#0f1a26; --focus:#9cc4ea;
-      --good:#5cbf86; --mid:#e0a84a; --bad:#e57a66;
+      --good:#5cbf86; --ok:#5ccf8c; --ok-soft:#1b3326; --mid:#e0a84a; --bad:#e57a66;
       --toast-bg:#e8e6e1; --toast-ink:#17181a; --shadow:0 -6px 24px rgba(0,0,0,.5);
     }
   }
@@ -32,7 +32,7 @@
   body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;line-height:1.7}
   .wrap{max-width:860px;margin:0 auto;padding:var(--s4) var(--s3) 140px}
   h1{font-size:1.3rem;margin:var(--s1) 0 2px;letter-spacing:.02em}
-  .lead{color:var(--sub);font-size:.85rem;margin:0 0 var(--s4)}
+  .lead{color:var(--sub);font-size:.85rem;margin:0}
   h2{font-size:1rem;margin:0}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--s4);margin-bottom:var(--s4)}
   .cardhead{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
@@ -125,6 +125,13 @@
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .sheet.open ~ .toast{bottom:150px}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  header{display:flex;gap:var(--s3);align-items:flex-start;margin-bottom:var(--s4)}
+  header .logo{width:44px;height:44px;border-radius:var(--r-m);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);display:grid;place-items:center;flex:none}
+  header .logo .ico{width:24px;height:24px;stroke-width:1.75}
+  .badge{display:inline-flex;align-items:center;gap:var(--s1);margin-top:var(--s2);padding:2px 10px 2px 6px;border-radius:var(--r-pill);background:var(--ok-soft);color:var(--ok);font-size:12.5px;font-weight:600;line-height:1.6}
+  .badge{border-radius:var(--r-m)}
+  .badge .nw{white-space:nowrap;display:inline-block}
+  .badge .ico{width:18px;height:18px;stroke-width:1.75}
 </style>
 </head>
 <body>
@@ -139,12 +146,20 @@
   <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
 </svg>
 
 <div class="wrap">
-  <h1>学術文体チェッカー</h1>
-  <p class="lead">文章が学術的な書き方になっているかを採点し、言い換えの候補を出します。処理はすべてこのページの中で行うため、ネットにつながっていなくても使え、文章が外部に送られることはありません。</p>
+  <header>
+    <div class="logo"><svg class="ico" aria-hidden="true"><use href="#i-pen"/></svg></div>
+    <div>
+      <h1>学術文体チェッカー</h1>
+      <p class="lead">文章が学術的な書き方になっているかを採点し、言い換えの候補を出します。</p>
+      <span class="badge"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span><span class="nw">ネット接続なしで動作・</span><span class="nw">文章は外部に送信されません</span></span></span>
+    </div>
+  </header>
 
   <section class="card" aria-labelledby="h-src">
     <label class="fld" id="h-src" for="src">本文</label>
