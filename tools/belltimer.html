@@ -139,8 +139,8 @@ body.fs .settings,body.fs header h1{display:none}
 (() => {
   const $ = id => document.getElementById(id);
   const COLORS = ['var(--b1)','var(--b2)','var(--b3)'];
-  const DEF = [{on:true,t:600},{on:true,t:900},{on:false,t:1200}];
-  const STORE = 'bellTimer.v2';
+  const DEF = [{on:true,t:420},{on:true,t:600},{on:true,t:720}];
+  const STORE = 'bellTimer.v3';
 
   let bells = load();
   let vol = 0.8, vib = true, keepOn = true, notif = true;
@@ -148,7 +148,21 @@ body.fs .settings,body.fs header h1{display:none}
   let fired = [false,false,false];
 
   /* ---------- storage (local only) ---------- */
+  // 時間設定はブラウザの保存領域に加えて、ページのアドレス末尾（#b420-600-720-111）にも書く。
+  // ファイルを直接開いた時など保存領域が使えない環境でも、再読み込みで設定が残る。
+  function fromHash(){
+    const m = /^#b(\d{1,5})-(\d{1,5})-(\d{1,5})-([01])([01])([01])$/.exec(location.hash || '');
+    if (!m) return null;
+    return [0,1,2].map(i=>({on: m[4+i]==='1', t: Math.min(59999, +m[1+i])}));
+  }
+  function toHash(){
+    const h = '#b' + bells.map(b=>b.t).join('-') + '-' + bells.map(b=>b.on?1:0).join('');
+    if (location.hash === h) return;
+    // location.replace はアドレス欄の表示も更新し、戻るボタンの履歴は増やさない
+    try{ location.replace(h); }catch(e){ try{ history.replaceState(null, '', h); }catch(e2){} }
+  }
   function load(){
+    let saved = null;
     try{
       const s = JSON.parse(localStorage.getItem(STORE));
       if (s && Array.isArray(s.bells) && s.bells.length===3){
@@ -156,13 +170,14 @@ body.fs .settings,body.fs header h1{display:none}
         if (typeof s.vib==='boolean') vib = s.vib;
         if (typeof s.keepOn==='boolean') keepOn = s.keepOn;
         if (typeof s.notif==='boolean') notif = s.notif;
-        return s.bells.map(b=>({on:!!b.on,t:Math.max(0,b.t|0)}));
+        saved = s.bells.map(b=>({on:!!b.on,t:Math.max(0,b.t|0)}));
       }
     }catch(e){}
-    return DEF.map(b=>({...b}));
+    return fromHash() || saved || DEF.map(b=>({...b}));
   }
   function save(){
     try{ localStorage.setItem(STORE, JSON.stringify({bells,vol,vib,keepOn,notif})); }catch(e){}
+    toHash();
   }
 
   /* ---------- audio ---------- */
@@ -217,8 +232,10 @@ body.fs .settings,body.fs header h1{display:none}
   }
 
   /* ---------- settings UI ---------- */
+  let rebuilding = false;
   function buildRows(){
-    const box = $('rows'); box.innerHTML='';
+    const box = $('rows');
+    rebuilding = true; box.innerHTML=''; rebuilding = false;
     bells.forEach((b,i)=>{
       const r = document.createElement('div'); r.className='row';
       r.innerHTML = `
@@ -229,6 +246,7 @@ body.fs .settings,body.fs header h1{display:none}
 `;
       const [cb,mm,ss] = r.querySelectorAll('input');
       const upd = () => {
+        if (rebuilding || !r.isConnected) return; // 作り直し中・作り直した後の古い入力欄からのイベントは無視
         let m = Math.max(0, parseInt(mm.value)||0), s = Math.min(59,Math.max(0, parseInt(ss.value)||0));
         bells[i] = {on:cb.checked, t:m*60+s};
         save(); syncFired(); validate(); render();
@@ -517,6 +535,12 @@ body.fs .settings,body.fs header h1{display:none}
     else if (e.key==='r'||e.key==='R') reset();
   });
 
+  window.addEventListener('hashchange',()=>{
+    const h = fromHash(); if (!h || running) return;
+    if (JSON.stringify(h) === JSON.stringify(bells)) return;
+    bells = h; save(); buildRows(); syncFired(); validate(); render();
+  });
+  toHash();
   buildRows(); validate(); render(); requestWake();
   setInterval(tick, 100);
   // Worker のタイマーは裏に回っても間引かれにくいので、こちらからも動かす
